@@ -1,0 +1,171 @@
+/** How the browser reads the screen: tagged elements only, every visible control, or tagged when the page has tags. */
+export type TourMode = 'tagged' | 'untagged' | 'auto'
+
+/** What the user should do with a step's element. */
+export type WaitFor = 'click' | 'input' | 'route' | 'none'
+
+/** What the user did with the step shown before. */
+export type StepOutcome = 'done' | 'offtrack' | 'skipped' | 'timeout'
+
+/** One element the user can use now, as the browser read it. Ids are only valid for one screen read. */
+export interface ScreenElement {
+  /** Id for this read, such as e7. */
+  id: string
+  /** button, link, input:text, combobox... */
+  role: string
+  /** Visible label, masked; a field says (filled) or (empty), never its value. */
+  label: string
+  /** The data-tour name, in tagged mode. */
+  tour?: string | null
+}
+
+/** The screen as the model sees it. */
+export interface Screen {
+  route: string
+  title: string
+  /** Facts: a blocking dialog, data-tour-state marks, headings, alert messages. */
+  state: string
+  /** What still blocks the goal (from the app's own validation). */
+  unmet: string[]
+  elements: ScreenElement[]
+}
+
+/** A step already shown, with what the user did. */
+export interface StepHistory {
+  target: string | null
+  text: string
+  outcome: StepOutcome | null
+}
+
+export interface TourNextRequest {
+  tourId: string
+  goal: string
+  /** The mode actually used to read this screen (never auto). */
+  mode: 'tagged' | 'untagged'
+  screen: Screen
+  steps: StepHistory[]
+  /** Names from the user's own data, keyed by kind: { connections: ['order-api'] }. */
+  userData?: Record<string, string[]>
+  /** Model id from /v1/config; the server default when absent. */
+  model?: string
+  /** Browser time spent reading the screen. */
+  screenMs?: number
+  /** Language for the step text, such as tr or en; the goal's language when absent. */
+  locale?: string
+}
+
+export interface TourStep {
+  /** Element id from the screen, or null for a step that only explains. */
+  target: string | null
+  text: string
+  waitFor: WaitFor
+  done: boolean
+  metrics: StepMetrics
+}
+
+export interface StepMetrics {
+  modelMs: number
+  inputTokens: number | null
+  outputTokens: number | null
+  /** USD, when the model has a price. */
+  cost: number | null
+  model: string
+  /** The model pointed at an id that was not on the screen (the step is shown without a highlight). */
+  inventedTarget: boolean
+}
+
+export type TourEndOutcome = 'done' | 'closed' | 'limit' | 'error' | 'restarted' | 'goal'
+
+export interface TourFinishRequest {
+  tourId: string
+  mode: 'tagged' | 'untagged'
+  outcome: TourEndOutcome
+  goalReached: boolean
+  steps: number
+}
+
+export interface TourStats {
+  mode: 'tagged' | 'untagged'
+  started: number
+  finished: number
+  goalReached: number
+  completionRate: number
+  steps: number
+  invalidTargets: number
+  failures: number
+  averageModelMs: number
+  averageScreenMs: number
+  inputTokens: number
+  outputTokens: number
+  cost: number
+}
+
+/** A model the server offers, for the chat's model settings. */
+export interface ModelOption {
+  /** provider/model, such as anthropic/claude-haiku-5-5. */
+  id: string
+  label: string
+  provider: string
+  /** USD per million tokens. */
+  price?: { input: number; output: number }
+}
+
+export interface ServerConfig {
+  models: ModelOption[]
+  defaultModel: string
+  /** The model tour steps use unless the request names one (a fast, cheap model). */
+  tourModel: string
+  features: { chat: boolean; tour: boolean }
+  app?: { name: string }
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface ChatSettings {
+  model?: string
+  temperature?: number
+  maxTokens?: number
+}
+
+export interface ChatRequest {
+  messages: ChatMessage[]
+  settings?: ChatSettings
+  /** Lets the chat start a tour through the show_me tool. */
+  allowTours?: boolean
+  /** Route and title of the page the user is on, for context. */
+  page?: { route: string; title: string }
+  userData?: Record<string, string[]>
+  locale?: string
+}
+
+/** Server-sent events of /v1/chat, one JSON object per data: line. */
+export type ChatEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'tool'; name: 'show_me'; input: ShowMeInput }
+  | { type: 'done'; metrics?: Partial<StepMetrics> }
+  | { type: 'error'; message: string }
+
+export interface ShowMeInput {
+  /** What the user wants to do, in their words. */
+  goal: string
+}
+
+/** A goal the app knows how to reach; helps the model, never a script. */
+export interface GoalHint {
+  id: string
+  /** Words that select this hint when they appear in the goal. */
+  match?: string[]
+  /** How to get there, in a sentence or two. */
+  hint: string
+  /** When the goal counts as reached, such as "the state says contact-saved". */
+  doneWhen?: string
+}
+
+/** What the server is told about the app, once. */
+export interface AppKnowledge {
+  app: { name: string; description: string }
+  goals?: GoalHint[]
+}
