@@ -121,3 +121,13 @@ describe('readScreen', () => {
     expect(screen.elements.map(e => e.label)).toEqual(['A'])
   })
 })
+
+describe('wrapping labels', () => {
+  it('never reads a select\'s options or a textarea\'s text through its label', () => {
+    document.body.innerHTML = '<main><label>Contact<select data-tour="c"><option value="">Choose</option><option value="1">Ada Lovelace</option></select></label><label>Notes<textarea data-tour="n">secret note</textarea></label></main>'
+    const json = JSON.stringify(readScreen('tagged').screen)
+    expect(json).toContain('Contact')
+    expect(json).not.toContain('Ada')
+    expect(json).not.toContain('secret')
+  })
+})

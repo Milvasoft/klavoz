@@ -203,16 +203,23 @@ export class TourEngine {
     let typing: ReturnType<typeof setTimeout> | undefined
     const hit = (target: EventTarget | null) => !!el && target instanceof Node && (el === target || el.contains(target))
 
+    // A select (or a checkbox, radio) is done when its value changes, not when it is clicked open.
+    const picks = !!el && el.matches('select, [role=combobox], [role=listbox], input[type=checkbox], input[type=radio]')
+
     const onClick = (event: MouseEvent) => {
       if (isOwnUi(event)) return
       const onTarget = hit(event.target)
-      if (waitFor === 'input' && onTarget) return
+      if ((waitFor === 'input' || picks) && onTarget) return
       void this.next(onTarget ? 'done' : 'offtrack')
     }
     const onInput = (event: Event) => {
       if (!hit(event.target)) return
       clearTimeout(typing)
+      if (picks) { void this.next('done'); return }
       typing = setTimeout(() => void this.next('done'), TYPING_DONE)
+    }
+    const onChange = (event: Event) => {
+      if (picks && hit(event.target)) { clearTimeout(typing); void this.next('done') }
     }
     const timer = setTimeout(() => {
       this.clearStep()
@@ -222,11 +229,13 @@ export class TourEngine {
 
     document.addEventListener('click', onClick, true)
     document.addEventListener('input', onInput, true)
+    document.addEventListener('change', onChange, true)
     this.follow()
 
     this.disarm = () => {
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('input', onInput, true)
+      document.removeEventListener('change', onChange, true)
       clearTimeout(timer)
       clearTimeout(typing)
     }

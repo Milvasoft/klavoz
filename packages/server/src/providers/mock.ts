@@ -97,6 +97,29 @@ export function mockStep(request: TourNextRequest, knowledge?: AppKnowledge | nu
     (s.target && (s.target === e.tour || s.target === e.label)) ||
     (clean(e.label).length >= 3 && s.text.includes(clean(e.label))))
 
+  const route = stems(screen.route ?? '').join(' ')
+  // A hint is a path ("Deals in the sidebar, then New deal..."): its earliest part that the screen can do comes first.
+  for (const segment of hints.flatMap(h => h.hint.split(/[,;.]|\bthen\b|\bsonra\b/i))) {
+    const part = new Set(stems(segment))
+    if (!part.size) continue
+    let pick: ScreenElement | null = null
+    let pickScore = 0
+    for (const e of elements) {
+      if (wasUsed(e) || isHere(e) || /\((filled|checked)\)/i.test(e.label)) continue
+      if (unmet.length && SAVE.test(e.label)) continue
+      const overlap = stems(`${e.label} ${e.tour ?? ''}`).filter(w => part.has(w)).length
+      if (overlap > pickScore) { pick = e; pickScore = overlap }
+    }
+    if (pick) return click(pick)
+  }
+
+  // A navigation link to the page the user is already on is not a step.
+  function isHere(e: ScreenElement): boolean {
+    if (!e.role.startsWith('link')) return false
+    const label = stems(clean(e.label))
+    return label.length > 0 && label.every(w => route.includes(w))
+  }
+
   let best: ScreenElement | null = null
   let bestScore = 0
   for (const e of elements) {

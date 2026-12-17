@@ -86,6 +86,13 @@ const cssEscape = (v: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS
 
 const textOf = (el: Element) => (el as HTMLElement).innerText ?? el.textContent ?? ''
 
+/** A wrapping label's own text, without its controls: a select's options or a textarea's text are the user's data. */
+const labelText = (label: Element): string => {
+  const copy = label.cloneNode(true) as Element
+  copy.querySelectorAll('input, select, textarea, [contenteditable]').forEach(c => c.remove())
+  return copy.textContent ?? ''
+}
+
 const labelOf = (el: Element): string => {
   const aria = el.getAttribute('aria-label')
   const labelledBy = el.getAttribute('aria-labelledby')
@@ -95,7 +102,7 @@ const labelOf = (el: Element): string => {
   const isField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.matches('[contenteditable=true], [contenteditable=""]')
   // A field's value is the user's own text: only its placeholder and label are read. A select's options are not read.
   const text = isField ? '' : textOf(el)
-  const wrapText = isField && wrapping ? textOf(wrapping) : ''
+  const wrapText = isField && wrapping ? labelText(wrapping) : ''
   const placeholder = el.getAttribute('placeholder')
   const parts = [aria, byId, forLabel, wrapText, text, placeholder, el.getAttribute('title')].map(p => clean(p, 80)).filter(Boolean)
   return [...new Set(parts)].join(' · ').slice(0, 120)
