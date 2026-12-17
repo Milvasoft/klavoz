@@ -54,5 +54,6 @@ describe('prompt', () => {
 describe('maskPersonal', () => {
   it('masks personal data', () => {
     expect(maskPersonal('mail a@b.com call +90 555 123 45 67')).toBe('mail [email] call [number]')
+    expect(maskPersonal('key sk_live_1234567890123456789012345678abcd')).toBe('key [token]')
   })
 })

@@ -1,0 +1,77 @@
+# Klavoz
+
+**Ask how, and Klavoz shows you, step by step, on your own screen.**
+
+Klavoz writes in-app product tours live with a language model. When a user asks "How do I create a workflow?", it
+reads the screen they are on now, points at the one thing to do next, waits for them to do it, then reads the screen
+again. Nobody writes or maintains tours, and the steps use the user's own data ("pick your order-api connection").
+
+- **Live, not scripted:** one step at a time from the real screen. If the user wanders off, the tour follows them.
+- **Safe by design:** field values never leave the browser (only filled or empty), personal data in labels is masked,
+  the model can only point at elements that are on the screen, and it never clicks for the user.
+- **Fits any chat:** a ready chat component with model settings, a `show_me` tool for your own LLM, or a single
+  "Show me" button next to your chat.
+- **Your models:** Anthropic, OpenAI, any OpenAI-compatible server (Ollama, vLLM, LM Studio), or a mock for development.
+- **Self-host or cloud:** one Node server (`npx @klavoz/server` or Docker). Klavoz Cloud speaks the same API.
+- **Fast and small:** measured with a small model at ~1.7 s per step, about 2,500 input and 215 output tokens per step, 12 to 13 steps per tour.
+
+## Packages
+
+| Package | What it is |
+|---|---|
+| [`klavoz`](packages/core) | Browser engine: screen reading, the tour loop, spotlight and bubble, headless chat client, a `<script>` build. |
+| [`@klavoz/react`](packages/react) | `KlavozProvider`, `useKlavoz`, `<KlavozChat>`, `<ShowMeButton>`. |
+| [`@klavoz/server`](packages/server) | Tour and chat endpoints, model providers, stats, CLI and Docker. |
+| [`@klavoz/protocol`](packages/protocol) | The shared contract: types, the step prompt and parser, the `show_me` tool definitions. |
+| [Chrome extension](apps/extension) | For the app's owner: try Klavoz on your app without code, record tags and goals, watch tours. |
+| [Demo](apps/demo) | A small CRM that uses everything above; runs without an API key. |
+
+## Quick start
+
+```bash
+# 1. The server (mock model; set ANTHROPIC_API_KEY or OPENAI_API_KEY for a real one)
+KLAVOZ_MOCK=1 npx @klavoz/server --port 8787
+```
+
+```tsx
+// 2. Your React app
+import { KlavozProvider, KlavozChat } from '@klavoz/react'
+
+export function App() {
+  return (
+    <KlavozProvider server="http://localhost:8787">
+      <YourApp />
+      <KlavozChat variant="floating" title="Help" suggestions={['How do I add a contact?']} />
+    </KlavozProvider>
+  )
+}
+```
+
+No React? One tag:
+
+```html
+<script src="https://unpkg.com/klavoz/dist/klavoz.iife.js" data-server="http://localhost:8787" data-launcher></script>
+```
+
+Then help the model with a few tags on the important controls (optional but much more reliable):
+
+```html
+<a href="/contacts" data-tour="nav-contacts">Contacts</a>
+<button data-tour="contact-new">New contact</button>
+<div data-tour-state="unsaved" hidden>Unsaved changes</div>
+```
+
+See [docs/integration.md](docs/integration.md) for using your existing chat, telling Klavoz about your app, the
+requirements API, and measuring tours.
+
+## Run the demo
+
+```bash
+pnpm install
+pnpm build
+pnpm demo   # http://localhost:5173, with a mock server on :8787
+```
+
+## License
+
+Apache-2.0. Made by [Milvasoft](https://milvasoft.com).

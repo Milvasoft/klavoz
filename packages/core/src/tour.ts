@@ -1,0 +1,427 @@
+/**
+ * The tour loop: started with a goal, it asks the server for one step at a time from the screen as it is now, points
+ * at that step's element and waits for the user to do it (a click, typing, a new page). Any other move makes it read
+ * the screen again, so the tour follows the user instead of a script. It only shows; it never clicks.
+ */
+import {
+  MAX_STEPS, type StepHistory, type TourEndOutcome, type TourFinishRequest, type TourMode, type TourNextRequest,
+  type TourStep, type WaitFor
+} from '@klavoz/protocol'
+import type { Api } from './http.js'
+import { format } from './labels.js'
+import { readScreen } from './screen.js'
+import { watchRoute } from './route.js'
+import { createLayer, h, icon, isOwnUi, type Layer } from './ui.js'
+import type { KlavozEvents, KlavozTheme, Labels } from './types.js'
+
+export const STEP_TIMEOUT = 90_000
+export const SETTLE = 600
+export const TYPING_DONE = 1500
+const BUBBLE_WIDTH = 320
+const PAD = 6
+
+type Status = 'idle' | 'loading' | 'step' | 'done' | 'reached' | 'timeout' | 'error'
+
+interface Current {
+  id: string
+  goal: string
+  model?: string
+  mode: 'tagged' | 'untagged'
+  steps: StepHistory[]
+  /** The step shown now, to record with its outcome. */
+  last: { target: string | null; text: string } | null
+  shown: number
+  goalReached: boolean
+  controller: AbortController | null
+}
+
+export interface TourDeps {
+  api: Api
+  labels: Labels
+  theme?: KlavozTheme
+  debug?: boolean
+  mode: () => TourMode
+  ignore?: string
+  requirements: () => string[]
+  userData: () => Record<string, string[]> | undefined
+  locale?: string
+  emit<E extends keyof KlavozEvents>(event: E, payload: KlavozEvents[E]): void
+  /** Overrides for tests. */
+  settleMs?: number
+}
+
+export const newId = (): string =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+export class TourEngine {
+  private tour: Current | null = null
+  private status: Status = 'idle'
+  private step: (TourStep & { number: number; screenMs: number; elements: number }) | null = null
+  private error = ''
+  private el: Element | null = null
+  private pending = false
+  private layer: Layer | null = null
+  private spot: HTMLDivElement | null = null
+  private bubble: HTMLDivElement | null = null
+  private disarm: (() => void) | null = null
+  private stopRoute: (() => void) | null = null
+  private frame = 0
+  private rect: { top: number; left: number; width: number; height: number } | null = null
+
+  constructor(private readonly deps: TourDeps) {}
+
+  get active(): boolean {
+    return !!this.tour
+  }
+
+  async start(goal: string, model?: string): Promise<void> {
+    const text = goal.trim()
+    if (!text) return
+    if (this.tour) this.finish('restarted')
+    const current: Current = { id: newId(), goal: text, model, mode: 'tagged', steps: [], last: null, shown: 0, goalReached: false, controller: null }
+    this.tour = current
+    this.mount()
+    document.addEventListener('keydown', this.onKey, true)
+    this.stopRoute = watchRoute(this.onRoute)
+    this.deps.emit('tour:start', { tourId: current.id, goal: text })
+    await this.next(null)
+  }
+
+  /** Ends the tour and tells the server how it ended. */
+  finish(outcome: TourEndOutcome): void {
+    const current = this.tour
+    if (!current) return
+    // Closing after the app reported the goal still counts as reaching it.
+    const final: TourEndOutcome = current.goalReached && outcome === 'closed' ? 'goal' : outcome
+    current.controller?.abort()
+    const request: TourFinishRequest = { tourId: current.id, mode: current.mode, outcome: final, goalReached: current.goalReached, steps: current.shown }
+    this.deps.api.post('/tour/finish', request).catch(() => { /* stats only */ })
+    this.tour = null
+    this.pending = false
+    this.clearStep()
+    this.status = 'idle'
+    this.step = null
+    document.removeEventListener('keydown', this.onKey, true)
+    this.stopRoute?.()
+    this.stopRoute = null
+    this.unmount()
+    this.deps.emit('tour:end', { tourId: current.id, outcome: final, goalReached: current.goalReached, steps: current.shown })
+  }
+
+  /** The app reached the goal: the tour shows it and ends on Finish. */
+  goalReached(): void {
+    const current = this.tour
+    if (!current) return
+    current.goalReached = true
+    current.controller?.abort()
+    this.pending = false
+    this.clearStep()
+    this.status = 'reached'
+    this.render()
+  }
+
+  destroy(): void {
+    if (this.tour) this.finish('closed')
+    this.unmount()
+  }
+
+  // Asks for the next step; outcome says what the user did with the one shown.
+  private async next(outcome: StepHistory['outcome']): Promise<void> {
+    const current = this.tour
+    if (!current || this.pending || this.status === 'reached') return
+    this.pending = true
+
+    if (outcome && current.last) current.steps.push({ target: current.last.target, text: current.last.text, outcome })
+    current.last = null
+    this.clearStep()
+    this.status = 'loading'
+    this.error = ''
+    this.render()
+
+    if (current.shown >= MAX_STEPS) {
+      this.pending = false
+      this.finish('limit')
+      return
+    }
+
+    // Lets the page settle after the user's move (a new page, an opened panel).
+    await sleep(outcome ? (this.deps.settleMs ?? SETTLE) : 0)
+    if (this.tour !== current || this.status !== 'loading') { if (this.tour === current) this.pending = false; return }
+
+    const read = readScreen(this.deps.mode(), { ignore: this.deps.ignore, requirements: this.deps.requirements() })
+    current.mode = read.mode
+    const request: TourNextRequest = {
+      tourId: current.id,
+      goal: current.goal,
+      mode: read.mode,
+      screen: read.screen,
+      steps: current.steps,
+      userData: this.deps.userData(),
+      model: current.model,
+      screenMs: read.ms,
+      locale: this.deps.locale
+    }
+    const controller = new AbortController()
+    current.controller = controller
+
+    try {
+      const step = await this.deps.api.post<TourStep>('/tour/next', request, controller.signal)
+      if (this.tour !== current || this.status !== 'loading') return
+      const target = step.target ? read.screen.elements.find(e => e.id === step.target) : undefined
+      const el = step.target ? read.map.get(step.target) ?? null : null
+      current.shown += 1
+      // Ids are only valid for one read: the history names the element by its label (or tour name).
+      current.last = { target: target ? (target.label || target.tour || null) : null, text: step.text }
+      this.el = el
+      this.step = { ...step, number: current.shown, screenMs: read.ms, elements: read.screen.elements.length }
+      this.status = step.done ? 'done' : 'step'
+      if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
+        try { (el as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' }) } catch { /* old engines */ }
+      }
+      this.render()
+      if (this.status === 'step') this.arm(step.waitFor)
+      this.deps.emit('tour:step', { tourId: current.id, step, number: current.shown, screenMs: read.ms, elements: read.screen.elements.length, mode: read.mode })
+    } catch (err) {
+      if (this.tour !== current || controller.signal.aborted) return
+      this.error = err instanceof Error && err.message ? err.message : this.deps.labels.error
+      this.status = 'error'
+      this.render()
+      this.deps.emit('tour:error', { tourId: current.id, message: this.error })
+    } finally {
+      if (current.controller === controller) current.controller = null
+      if (this.tour === current) this.pending = false
+    }
+  }
+
+  // Waits for the user to do the step, or for anything else they do.
+  private arm(waitFor: WaitFor): void {
+    const el = this.el
+    let typing: ReturnType<typeof setTimeout> | undefined
+    const hit = (target: EventTarget | null) => !!el && target instanceof Node && (el === target || el.contains(target))
+
+    const onClick = (event: MouseEvent) => {
+      if (isOwnUi(event)) return
+      const onTarget = hit(event.target)
+      if (waitFor === 'input' && onTarget) return
+      void this.next(onTarget ? 'done' : 'offtrack')
+    }
+    const onInput = (event: Event) => {
+      if (!hit(event.target)) return
+      clearTimeout(typing)
+      typing = setTimeout(() => void this.next('done'), TYPING_DONE)
+    }
+    const timer = setTimeout(() => {
+      this.clearStep()
+      this.status = 'timeout'
+      this.render()
+    }, STEP_TIMEOUT)
+
+    document.addEventListener('click', onClick, true)
+    document.addEventListener('input', onInput, true)
+    this.follow()
+
+    this.disarm = () => {
+      document.removeEventListener('click', onClick, true)
+      document.removeEventListener('input', onInput, true)
+      clearTimeout(timer)
+      clearTimeout(typing)
+    }
+  }
+
+  private clearStep(): void {
+    this.disarm?.()
+    this.disarm = null
+    if (this.frame) cancelAnimationFrame(this.frame)
+    this.frame = 0
+    this.el = null
+    this.rect = null
+  }
+
+  // A new page: the step that expected it is done; any other step is read again from the new screen.
+  private onRoute = () => {
+    if (this.status !== 'step' || !this.step) return
+    const w = this.step.waitFor
+    void this.next(w === 'route' || w === 'click' ? 'done' : 'offtrack')
+  }
+
+  private onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && this.tour) this.finish('closed')
+  }
+
+  // Follows the element as the page moves; a step whose element is gone reads the screen again.
+  private follow = () => {
+    if (this.status !== 'step') return
+    const el = this.el
+    if (el) {
+      if (!el.isConnected) { void this.next('offtrack'); return }
+      const r = el.getBoundingClientRect()
+      const prev = this.rect
+      if (!prev || prev.top !== r.top || prev.left !== r.left || prev.width !== r.width || prev.height !== r.height) {
+        this.rect = { top: r.top, left: r.left, width: r.width, height: r.height }
+        this.place()
+      }
+    }
+    this.frame = requestAnimationFrame(this.follow)
+  }
+
+  // ---------- drawing ----------
+
+  private mount(): void {
+    if (this.layer) return
+    this.layer = createLayer('tour', TOUR_CSS, this.deps.theme, true)
+    this.spot = h('div', { class: 'spot', hidden: true })
+    this.bubble = h('div', { class: 'bubble', role: 'dialog', 'aria-live': 'polite', 'aria-label': this.deps.labels.tourTitle })
+    this.layer.root.append(this.spot, this.bubble)
+  }
+
+  private unmount(): void {
+    this.layer?.remove()
+    this.layer = null
+    this.spot = null
+    this.bubble = null
+  }
+
+  private render(): void {
+    const bubble = this.bubble
+    if (!bubble) return
+    const L = this.deps.labels
+    const s = this.status
+    const step = this.step
+    const button = (text: string, onClick: () => void, primary = false) =>
+      h('button', { type: 'button', class: primary ? 'btn primary' : 'btn', onclick: onClick }, text)
+
+    const title = s === 'loading' ? L.reading : format(L.step, { n: step?.number ?? 1 })
+    const head = h('header', { class: 'head' },
+      icon('tour', 16),
+      h('span', { class: 'title' }, title),
+      h('button', { type: 'button', class: 'icon', title: L.close, 'aria-label': L.close, onclick: () => this.finish('closed') }, icon('close', 16)))
+
+    let body: Node
+    if (s === 'loading') body = h('p', { class: 'text muted' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), L.thinking)
+    else if (s === 'step' || s === 'done') body = h('p', { class: 'text' }, step?.text ?? '')
+    else if (s === 'reached') body = h('p', { class: 'text' }, L.goalReached)
+    else if (s === 'timeout') body = h('p', { class: 'text' }, L.timeout)
+    else body = h('p', { class: 'text error', role: 'alert' }, this.error || L.error)
+
+    const actions: Node[] = []
+    if (s === 'step') actions.push(step?.waitFor === 'none' ? button(L.next, () => void this.next('done'), true) : button(L.skip, () => void this.next('skipped')))
+    if (s === 'timeout') actions.push(button(L.retry, () => void this.next('timeout'), true))
+    if (s === 'error') actions.push(button(L.retry, () => void this.next(null), true))
+    if (s === 'done') actions.push(button(L.finish, () => this.finish('done'), true))
+    if (s === 'reached') actions.push(button(L.finish, () => this.finish('goal'), true))
+    const foot = actions.length ? h('footer', { class: 'foot' }, h('span', { class: 'spacer' }), ...actions) : null
+
+    let metrics: Node | null = null
+    if (this.deps.debug && step && s !== 'loading') {
+      const m = step.metrics
+      const tokens = (m?.inputTokens ?? 0) + (m?.outputTokens ?? 0)
+      const line = `${step.screenMs} + ${m?.modelMs ?? 0} ms · ${tokens} tok${m?.cost != null ? ` · $${Number(m.cost).toFixed(4)}` : ''} · ${step.elements} el. · ${this.tour?.mode ?? ''}${m?.inventedTarget ? ' · invalid target' : ''}`
+      metrics = h('p', { class: 'metrics', title: m?.model ?? '' }, line)
+    }
+
+    bubble.replaceChildren(head, body, ...(foot ? [foot] : []), ...(metrics ? [metrics] : []))
+    bubble.setAttribute('data-status', s)
+    this.place()
+    // Moves focus to the primary action when there is nothing to do on the page itself.
+    if (s === 'done' || s === 'reached' || s === 'error' || s === 'timeout') (bubble.querySelector('.primary') as HTMLElement | null)?.focus?.({ preventScroll: true })
+  }
+
+  // Places the spotlight on the element and the bubble next to it.
+  private place(): void {
+    const { spot, bubble } = this
+    if (!spot || !bubble) return
+    const rect = this.status === 'step' ? this.rect : null
+    if (rect && (rect.width > 0 || rect.height > 0)) {
+      spot.hidden = false
+      Object.assign(spot.style, { top: `${rect.top - PAD}px`, left: `${rect.left - PAD}px`, width: `${rect.width + PAD * 2}px`, height: `${rect.height + PAD * 2}px` })
+    } else {
+      spot.hidden = true
+    }
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const width = Math.min(BUBBLE_WIDTH, vw - 32)
+    const height = bubble.offsetHeight || 160
+    let left: number
+    let top: number
+    if (!rect || spot.hidden) {
+      left = vw / 2 - width / 2
+      top = vh / 2 - height / 2
+    } else {
+      const roomRight = vw - (rect.left + rect.width)
+      const roomBelow = vh - (rect.top + rect.height)
+      // A narrow target at the left edge (a sidebar link): beside it, so the links under it stay in view. Otherwise
+      // below or above, so the bubble never sits on a toolbar beside the target.
+      if (rect.left + rect.width < 320 && roomRight > width + 24) { left = rect.left + rect.width + 16; top = rect.top - 8 }
+      else if (roomBelow > height + 24) { left = rect.left + rect.width / 2 - width / 2; top = rect.top + rect.height + 14 }
+      else if (rect.top > height + 24) { left = rect.left + rect.width / 2 - width / 2; top = rect.top - height - 14 }
+      else if (roomRight > width + 24) { left = rect.left + rect.width + 16; top = rect.top }
+      else { left = rect.left - width - 16; top = rect.top }
+    }
+    left = Math.min(Math.max(16, left), Math.max(16, vw - width - 16))
+    top = Math.min(Math.max(16, top), Math.max(16, vh - height - 16))
+    Object.assign(bubble.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` })
+  }
+}
+
+const TOUR_CSS = `
+* { box-sizing: border-box; }
+.spot {
+  position: fixed;
+  border: 2px solid var(--klz-accent);
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(15, 18, 34, 0.45);
+  pointer-events: none;
+  transition: top .18s ease, left .18s ease, width .18s ease, height .18s ease;
+}
+.spot[hidden] { display: none; }
+.bubble {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(15, 18, 34, 0.08);
+  border-radius: var(--klz-radius);
+  background: #fff;
+  color: #1b1d2a;
+  font-family: var(--klz-font);
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: 0 18px 40px rgba(15, 18, 34, 0.22), 0 2px 6px rgba(15, 18, 34, 0.08);
+  pointer-events: auto;
+  transition: top .18s ease, left .18s ease;
+  animation: klz-in .18s ease;
+}
+@keyframes klz-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.head { display: flex; align-items: center; gap: 6px; color: var(--klz-accent); font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+.title { flex: 1; }
+.icon {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: #6b6f85; cursor: pointer;
+}
+.icon:hover { background: rgba(15, 18, 34, 0.06); color: #1b1d2a; }
+.text { display: flex; align-items: center; gap: 8px; margin: 0; }
+.muted { color: #6b6f85; }
+.error { color: #c0392b; }
+.foot { display: flex; align-items: center; gap: 6px; }
+.spacer { flex: 1; }
+.btn {
+  height: 30px; padding: 0 12px; border: 1px solid rgba(15, 18, 34, 0.14); border-radius: 8px;
+  background: #fff; color: #1b1d2a; font: 500 13px var(--klz-font); cursor: pointer;
+}
+.btn:hover { background: rgba(15, 18, 34, 0.04); }
+.btn.primary { border-color: var(--klz-accent); background: var(--klz-accent); color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:focus-visible, .icon:focus-visible { outline: 2px solid var(--klz-accent); outline-offset: 2px; }
+.metrics { margin: 0; color: #8b8fa3; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.spinner {
+  width: 14px; height: 14px; border: 2px solid rgba(15, 18, 34, 0.15); border-top-color: var(--klz-accent);
+  border-radius: 50%; animation: klz-spin .8s linear infinite; flex: none;
+}
+@keyframes klz-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spot, .bubble { transition: none; animation: none; } }
+`

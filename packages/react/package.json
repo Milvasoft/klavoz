@@ -1,0 +1,19 @@
+{
+  "name": "@klavoz/react",
+  "version": "0.1.0",
+  "description": "React bindings for Klavoz: provider, hooks, a chat component with model settings, and a Show me button.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.tsx --format esm --dts --clean --external react --external react-dom",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": { "klavoz": "workspace:*", "@klavoz/protocol": "workspace:*" },
+  "peerDependencies": { "react": ">=18", "react-dom": ">=18" },
+  "devDependencies": { "react": "^19.1.0", "react-dom": "^19.1.0", "@types/react": "^19.1.0", "@types/react-dom": "^19.1.0", "happy-dom": "^18.0.0", "@testing-library/react": "^16.3.0" }
+}

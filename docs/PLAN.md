@@ -6,7 +6,7 @@ maintains tours.
 
 Born as a proof of concept inside Fulow (Milvasoft/fulow, `AssistantTourService`, `TourHost.jsx`, `tourScreen.js`).
 Measured there with Claude Haiku 5.5 on "How do I create a workflow?": tagged mode 2/2 tours reached the goal, ~1.7 s per
-step, ~2,500 input / ~215 output tokens per step, ~$0.0045 per tour. Untagged mode 0/2 (stuck in a code editor).
+step, ~2,500 input / ~215 output tokens per step, ~$0.0045 per tour at a test price of $0.10/$0.50 per million tokens (cost scales with the real model price). Untagged mode 0/2 (stuck in a code editor).
 
 ## What ships in 0.1
 
@@ -24,7 +24,7 @@ Later (not in 0.1): Klavoz Cloud (multi-tenant hosted server with project keys, 
 
 ## Three ways to use it with a chat
 
-1. **No chat yet:** drop in `<KlavozChat>` (or `klavoz.mountChat()` without React). It talks to `/chat` on the Klavoz
+1. **No chat yet:** drop in `<KlavozChat>` (or `klavoz.mountLauncher()` without React). It talks to `/chat` on the Klavoz
    server, has a model settings panel (provider, model, temperature) from what the server offers, and a "Show me" action.
    The chat model can start a tour itself through the `show_me` tool.
 2. **Own chat, own LLM:** give the model the `show_me` tool (`showMeTool.openai`, `.anthropic`, `.mcp` from
