@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.git
+**/*.log
+**/.env
+**/.env.*
+**/klavoz.stats.json
+**/coverage
+.claude

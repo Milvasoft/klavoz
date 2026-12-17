@@ -1,0 +1,38 @@
+{
+  "app": {
+    "name": "Acme CRM",
+    "description": "Acme CRM keeps a team's contacts, deals and tasks. The sidebar has Dashboard, Contacts, Deals, Tasks and Settings. Lists have a New button at the top right that opens a form; a form saves with the Save button at the bottom and shows a toast when saved. Deals move between stages on the Deals board by drag and drop or with the Stage field of a deal."
+  },
+  "goals": [
+    {
+      "id": "create-contact",
+      "match": ["contact", "kişi", "customer"],
+      "hint": "Contacts in the sidebar, then New contact; Name is required, Email optional; then Save.",
+      "doneWhen": "the state says contact-saved"
+    },
+    {
+      "id": "create-deal",
+      "match": ["deal", "fırsat", "opportunity"],
+      "hint": "Deals in the sidebar, then New deal; pick the contact, set Amount and Stage; then Save.",
+      "doneWhen": "the state says deal-saved"
+    },
+    {
+      "id": "invite-teammate",
+      "match": ["invite", "teammate", "davet", "user"],
+      "hint": "Settings in the sidebar, then the Team tab, then Invite; type the e-mail and pick a role.",
+      "doneWhen": "the state says invite-sent"
+    }
+  ],
+  "models": [
+    { "id": "anthropic/claude-haiku-5-5", "label": "Claude Haiku 5.5" },
+    { "id": "anthropic/claude-sonnet-5-5", "label": "Claude Sonnet 5.5" },
+    { "id": "ollama/llama3.1:8b", "label": "Llama 3.1 8B (local)" },
+    { "id": "mock/mock", "label": "Mock (no model)" }
+  ],
+  "defaultModel": "anthropic/claude-sonnet-5-5",
+  "tourModel": "anthropic/claude-haiku-5-5",
+  "keys": { "public": ["pk_dev_change_me"], "admin": ["ak_dev_change_me"] },
+  "allowedOrigins": ["http://localhost:5173"],
+  "basePath": "",
+  "statsFile": "klavoz.stats.json"
+}

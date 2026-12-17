@@ -1,0 +1,98 @@
+# @klavoz/server
+
+The Klavoz server: writes in-app tour steps live with a model, one step at a time, from the screen the user is on, and
+runs the built-in chat (which can start a tour through the `show_me` tool). Anthropic, OpenAI, any OpenAI-compatible
+server (Ollama, vLLM, LM Studio, OpenRouter) or a mock model that needs no key. No SDKs, no runtime dependencies besides
+`@klavoz/protocol`.
+
+## Quick start
+
+```sh
+npx @klavoz/server                         # mock model, http://localhost:8787
+ANTHROPIC_API_KEY=sk-ant-... npx @klavoz/server --config klavoz.config.json --port 8787
+```
+
+Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1/tour/stats` (admin key),
+`POST /v1/chat` (server-sent events), `GET /health`. The contract is in `@klavoz/protocol` and `docs/PLAN.md`.
+
+## Config
+
+`klavoz.config.json` (see `klavoz.config.example.json`):
+
+| Field | What |
+|---|---|
+| `app`, `goals` | What the app is and how to reach common goals (`match` words, `hint`, `doneWhen`). |
+| `models` | Offered models, ids `provider/model`, with an optional `price: { input, output }` in USD per million tokens. No price, no cost. |
+| `defaultModel`, `tourModel` | Chat default; tour default (a fast one: the first haiku when not set). |
+| `keys` | `{ public: [...], admin: [...] }`. None: everything is open (development). |
+| `allowedOrigins` | `"*"` (default) or a list of origins. |
+| `basePath`, `statsFile` | Route prefix; JSON file that keeps the tour stats across restarts. |
+
+Environment: `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `KLAVOZ_COMPATIBLE_URL`
+(+ `KLAVOZ_COMPATIBLE_NAME`, default `ollama`, and `KLAVOZ_COMPATIBLE_KEY`), `KLAVOZ_PUBLIC_KEYS`, `KLAVOZ_ADMIN_KEYS`
+(comma separated), `KLAVOZ_MOCK=1`, `KLAVOZ_PORT` (default 8787), `KLAVOZ_HOST`, `KLAVOZ_STATS_FILE`.
+
+Without `models`, Anthropic offers `anthropic/claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`. OpenAI and
+compatible servers need their models listed (`openai/<model>`, `ollama/llama3.1:8b`).
+
+## In your own server
+
+`createKlavozServer(options)` returns `{ fetch, stats, config, flush }`; `fetch` is a standard
+`(Request) => Promise<Response>` handler.
+
+```ts
+import { createKlavozServer } from '@klavoz/server'
+
+const klavoz = createKlavozServer({
+  knowledge: { app: { name: 'Acme CRM', description: '...' }, goals: [/* ... */] },
+  providers: { anthropic: { apiKey: process.env.ANTHROPIC_API_KEY! } },
+  keys: { public: [process.env.KLAVOZ_PUBLIC_KEY!], admin: [process.env.KLAVOZ_ADMIN_KEY!] },
+  basePath: '/klavoz',
+  // Names from the signed-in user's data, so a step can say "pick your order-api connection".
+  userData: async request => ({ connections: await connectionNamesFor(request) })
+})
+```
+
+Express / node:http:
+
+```ts
+import { toNodeHandler, serve } from '@klavoz/server/node'
+app.use('/klavoz', toNodeHandler(klavoz))   // basePath '/klavoz'; works before or after express.json()
+// or standalone: await serve(klavoz, { port: 8787 })
+```
+
+Next.js route handler (`app/klavoz/[...path]/route.ts`, basePath `/klavoz`):
+
+```ts
+export const GET = (req: Request) => klavoz.fetch(req)
+export const POST = GET
+export const OPTIONS = GET
+```
+
+Hono / Bun / Deno:
+
+```ts
+app.all('/klavoz/*', c => klavoz.fetch(c.req.raw))   // Hono
+Bun.serve({ fetch: klavoz.fetch })                    // Bun
+Deno.serve(klavoz.fetch)                              // Deno
+```
+
+Other providers: pass `providers: { custom: { name: provider } }` with your own `KlavozProvider`
+(`complete` and `stream`) and list its models as `name/<model>`.
+
+## Keys
+
+A public key (`Authorization: Bearer pk_...`, or `?key=pk_...` for `navigator.sendBeacon`) allows config, tour and
+chat calls; it is fine in a browser, so limit it with `allowedOrigins`. An admin key also reads `/v1/tour/stats`.
+Keep admin keys on the server.
+
+## Docker
+
+```sh
+docker build -f packages/server/Dockerfile -t klavoz-server .      # from the repository root
+docker run -p 8787:8787 -e ANTHROPIC_API_KEY=sk-ant-... \
+  -v "$PWD/klavoz.config.json:/app/klavoz.config.json:ro" klavoz-server
+```
+
+Every tour step logs one line (screen and model ms, elements, tokens, cost, target); stats are kept per screen-reading
+mode (`tagged`, `untagged`).

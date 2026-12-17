@@ -1,0 +1,20 @@
+{
+  "name": "@klavoz/server",
+  "version": "0.1.0",
+  "description": "Klavoz server: tour step and chat endpoints over Anthropic, OpenAI, OpenAI-compatible (Ollama) or a mock model. A standard fetch handler with a CLI and Docker image.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "klavoz-server": "./dist/cli.js" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }, "./node": { "types": "./dist/node.d.ts", "import": "./dist/node.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts src/node.ts src/cli.ts --format esm --dts --clean --platform node",
+    "start": "node dist/cli.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": { "@klavoz/protocol": "workspace:*" },
+  "devDependencies": { "@types/node": "^22.0.0" }
+}
