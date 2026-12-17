@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1c2033; background: #f6f7fb; }
+.layout { display: flex; min-height: 100vh; }
+.sidebar { width: 220px; background: #1b1f3a; color: #fff; padding: 20px 14px; display: flex; flex-direction: column; gap: 18px; }
+.brand { font-weight: 700; font-size: 18px; padding: 0 8px; }
+.sidebar nav { display: flex; flex-direction: column; gap: 4px; }
+.sidebar a { color: #c9cdf0; text-decoration: none; padding: 9px 10px; border-radius: 8px; }
+.sidebar a:hover { background: #2a2f55; color: #fff; }
+.sidebar a.active { background: #3d45aa; color: #fff; }
+.sidebar .hint { margin-top: auto; font-size: 12px; color: #9aa0cf; line-height: 1.5; padding: 0 8px; }
+main { flex: 1; padding: 32px 40px; max-width: 960px; }
+h1 { margin: 0 0 20px; font-size: 24px; }
+.page-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #d4d7e5; background: #fff; cursor: pointer; }
+button.primary { background: #3d45aa; border-color: #3d45aa; color: #fff; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #eef0f6; }
+th { font-size: 12px; text-transform: uppercase; color: #6b7090; letter-spacing: .04em; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.card { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); display: flex; flex-direction: column; gap: 6px; }
+.card span { color: #6b7090; font-size: 13px; }
+.card strong { font-size: 26px; }
+.form { background: #fff; padding: 22px; border-radius: 12px; display: flex; flex-direction: column; gap: 14px; max-width: 460px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #4a4f6a; }
+.form input, .form select { font: inherit; padding: 9px 11px; border: 1px solid #d4d7e5; border-radius: 8px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.toast { background: #e7f6ec; color: #1e6b3a; border: 1px solid #b9e3c7; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+.row { display: flex; gap: 8px; align-items: center; margin: 12px 0; }

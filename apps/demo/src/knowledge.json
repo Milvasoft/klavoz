@@ -1,0 +1,10 @@
+{
+  "app": {
+    "name": "Acme CRM",
+    "description": "A small CRM. The sidebar has Dashboard, Contacts, Deals and Settings. Contacts lists people; New contact opens a form where name and e-mail are required, company is optional, and Save contact stores it. Deals lists sales opportunities; New deal opens a form with a title, an amount and the contact it belongs to (pick one of the user's contacts), then Save deal."
+  },
+  "goals": [
+    { "id": "create-contact", "match": ["contact", "kişi", "müşteri"], "hint": "Contacts in the sidebar, then New contact; fill name and e-mail, then Save contact.", "doneWhen": "the state says contact-saved" },
+    { "id": "create-deal", "match": ["deal", "fırsat", "satış"], "hint": "Deals in the sidebar, then New deal; fill title and amount, pick a contact, then Save deal.", "doneWhen": "the state says deal-saved" }
+  ]
+}

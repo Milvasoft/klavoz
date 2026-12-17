@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Klavoz</title>
+  <link rel="stylesheet" href="./sidepanel.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#3D45AA" />
+        <path d="M11 8v16M21 8l-8 8.4M15 14.6L22 24" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" />
+      </svg>
+      <span>Klavoz</span>
+    </div>
+    <div class="site" id="site-pill" title="">
+      <span class="dot" id="site-dot"></span><span id="site-origin">No page</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="connect" aria-selected="true">Connect</button>
+    <button role="tab" data-tab="try">Try</button>
+    <button role="tab" data-tab="record">Record</button>
+    <button role="tab" data-tab="watch">Watch</button>
+  </nav>
+
+  <main>
+    <!-- Connect -->
+    <section id="tab-connect" class="panel" role="tabpanel">
+      <div class="card">
+        <h2>Server</h2>
+        <p class="hint">Your self-hosted Klavoz server or Klavoz Cloud; both speak the same API.</p>
+        <label>Server URL<input id="server" type="url" placeholder="http://localhost:8787" spellcheck="false" /></label>
+        <label>Public key <small>(optional)</small><input id="key" type="password" placeholder="pk_..." autocomplete="off" spellcheck="false" /></label>
+        <label>Admin key <small>(optional, for server stats, kept on this device)</small><input id="admin-key" type="password" placeholder="sk_admin_..." autocomplete="off" spellcheck="false" /></label>
+        <div class="row">
+          <label>Mode
+            <select id="mode">
+              <option value="auto">auto</option>
+              <option value="tagged">tagged</option>
+              <option value="untagged">untagged</option>
+            </select>
+          </label>
+          <label>Locale<input id="locale" type="text" placeholder="en, tr..." maxlength="10" /></label>
+        </div>
+        <label class="check"><input id="debug" type="checkbox" /> Debug line in the tour bubble</label>
+        <div class="actions">
+          <button id="save" class="primary">Save</button>
+          <button id="test">Test connection</button>
+        </div>
+        <div id="conn-result" class="result" hidden></div>
+      </div>
+
+      <div class="card">
+        <h2>This site</h2>
+        <p id="site-info" class="hint">Open your app in this tab.</p>
+        <div class="actions">
+          <button id="enable" class="primary">Enable on this site</button>
+          <button id="disable" hidden>Disable</button>
+        </div>
+        <div id="site-result" class="result" hidden></div>
+      </div>
+
+      <div class="card muted">
+        <h2>Privacy</h2>
+        <p>When a tour runs, the page sends the Klavoz server the labels and roles of the visible controls, the route and
+          the page title, and the goal you typed. Field values never leave the browser (only "filled" or "empty");
+          e-mails, long numbers, ids and tokens in labels are masked. Tags and recorded goals stay in this browser until
+          you export them. Klavoz only points; it never clicks or types for anyone.</p>
+      </div>
+    </section>
+
+    <!-- Try -->
+    <section id="tab-try" class="panel" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Ask a goal</h2>
+        <textarea id="goal" rows="3" placeholder="How do I add a new contact?"></textarea>
+        <div class="row">
+          <label>Model
+            <select id="model"><option value="">Server default</option></select>
+          </label>
+          <label>Mode
+            <select id="try-mode">
+              <option value="auto">auto</option>
+              <option value="tagged">tagged</option>
+              <option value="untagged">untagged</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions">
+          <button id="start" class="primary">Show me</button>
+          <button id="stop">Stop tour</button>
+        </div>
+        <div id="try-result" class="result" hidden></div>
+      </div>
+      <div class="card">
+        <h2>Live</h2>
+        <div id="try-live" class="live"><p class="hint">Steps of the running tour appear here.</p></div>
+      </div>
+      <div class="card">
+        <label class="check"><input id="launcher" type="checkbox" /> Show the chat launcher on the page</label>
+        <p class="hint">The vanilla Klavoz chat, as your users would see it with <code>klavoz.mountLauncher()</code>.</p>
+      </div>
+    </section>
+
+    <!-- Record -->
+    <section id="tab-record" class="panel" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Tag elements</h2>
+        <p class="hint">Click an element on the page to give it a <code>data-tour</code> name. The extension applies the tags
+          live, so tagged mode works before any code changes.</p>
+        <div class="actions">
+          <button id="pick" class="primary">Pick an element</button>
+          <span id="tags-applied" class="hint"></span>
+        </div>
+        <form id="picked" class="sub" hidden>
+          <div class="picked-label" id="picked-label"></div>
+          <label>Name<input id="picked-name" type="text" pattern="[a-z][a-z0-9\-]*" spellcheck="false" required /></label>
+          <label>Selector<input id="picked-selector" type="text" spellcheck="false" required /></label>
+          <div id="picked-note" class="hint"></div>
+          <div class="actions">
+            <button type="submit" class="primary">Save tag</button>
+            <button type="button" id="picked-flash">Show on page</button>
+            <button type="button" id="picked-cancel">Cancel</button>
+          </div>
+        </form>
+        <ul id="tag-list" class="list"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Record a goal</h2>
+        <div class="row">
+          <label>Goal id<input id="goal-id" type="text" placeholder="create-contact" spellcheck="false" /></label>
+        </div>
+        <label>Sample question<input id="goal-question" type="text" placeholder="How do I add a contact?" /></label>
+        <label>Done when <small>(optional)</small><input id="goal-done" type="text" placeholder="the state says contact-saved" /></label>
+        <div class="actions">
+          <button id="rec-start" class="primary">Start recording</button>
+          <button id="rec-stop" hidden>Stop recording</button>
+        </div>
+        <ol id="rec-steps" class="steps"></ol>
+        <label>Hint<textarea id="rec-hint" rows="2" placeholder="Click through the steps; the hint is built from their labels."></textarea></label>
+        <div class="actions">
+          <button id="goal-save" class="primary">Save goal</button>
+          <button id="goal-discard">Clear</button>
+        </div>
+        <div id="goal-result" class="result" hidden></div>
+        <ul id="goal-list" class="list"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Export</h2>
+        <label>klavoz.config.json <small>(knowledge.goals)</small>
+          <textarea id="export-config" rows="8" readonly spellcheck="false"></textarea></label>
+        <div class="actions"><button id="copy-config">Copy</button></div>
+        <label>Tags for developers <small>(add these data-tour attributes in code)</small>
+          <textarea id="export-tags" rows="6" readonly spellcheck="false"></textarea></label>
+        <div class="actions">
+          <button id="copy-tags">Copy</button>
+          <button id="download">Download JSON</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Watch -->
+    <section id="tab-watch" class="panel" role="tabpanel" hidden>
+      <div class="card">
+        <div class="head-row">
+          <h2>Tours on this tab</h2>
+          <button id="clear-log" class="small">Clear</button>
+        </div>
+        <div id="tours"><p class="hint">No tours yet. Start one in the Try tab or from your app.</p></div>
+      </div>
+      <div class="card">
+        <div class="head-row">
+          <h2>Server stats</h2>
+          <button id="stats-load" class="small">Load</button>
+        </div>
+        <p class="hint">GET /v1/tour/stats with the admin key from the Connect tab.</p>
+        <div id="stats"></div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./sidepanel.ts"></script>
+</body>
+</html>

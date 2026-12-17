@@ -1,0 +1,21 @@
+// Starts a mock Klavoz server on :8787 (or a real one when ANTHROPIC_API_KEY / OPENAI_API_KEY is set) and Vite on :5173.
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createKlavozServer } from '@klavoz/server'
+import { serve } from '@klavoz/server/node'
+
+const knowledge = JSON.parse(readFileSync(new URL('../src/knowledge.json', import.meta.url), 'utf8'))
+
+const providers = {}
+if (process.env.ANTHROPIC_API_KEY) providers.anthropic = { apiKey: process.env.ANTHROPIC_API_KEY }
+if (process.env.OPENAI_API_KEY) providers.openai = { apiKey: process.env.OPENAI_API_KEY }
+if (!Object.keys(providers).length) providers.mock = true
+
+const server = createKlavozServer({ knowledge, providers })
+const port = Number(process.env.KLAVOZ_PORT || 8787)
+await serve(server, { port })
+console.log(`Klavoz server on http://localhost:${port} (${Object.keys(providers).join(', ')})`)
+
+const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite'], { stdio: 'inherit', shell: process.platform === 'win32', cwd: fileURLToPath(new URL('..', import.meta.url)) })
+vite.on('exit', code => process.exit(code ?? 0))
