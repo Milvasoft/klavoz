@@ -57,6 +57,39 @@ describe('tour loop', () => {
     k.destroy()
   })
 
+  it('report goes on with the tour, replaces a step written without it, and counts once the model says done', async () => {
+    document.body.innerHTML = '<main><button data-tour="save">Save</button><button data-tour="add-trigger">Add trigger</button></main>'
+    let slow: ((v: unknown) => void) | null = null
+    const fake = fakeFetch({
+      '/v1/tour/next': (body) => {
+        const n = fake.of('/v1/tour/next').length
+        if (n === 1) return { target: 'e1', text: 'Save it.', waitFor: 'click', done: false, metrics }
+        if (n === 2) return new Promise(resolve => { slow = resolve })
+        if (n === 3) return { target: 'e2', text: 'Now add the trigger.', waitFor: 'click', done: false, metrics }
+        return { target: null, text: `Done: ${body.screen.state}`, waitFor: 'none', done: true, metrics }
+      },
+      '/v1/tour/finish': () => ({ ok: true })
+    })
+    const k = createKlavoz({ server: 'http://k.test', fetch: fake.fetch })
+    await k.startTour({ goal: 'Create a workflow with a webhook' })
+    ;(document.querySelector('[data-tour="save"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => expect(slow).toBeTruthy(), { timeout: 3000 })
+
+    k.report('workflow saved')
+    await vi.waitFor(() => expect(bubble()?.textContent).toContain('Now add the trigger.'), { timeout: 3000 })
+    expect(fake.of('/v1/tour/next')[2].body.screen.state).toContain('done during this tour: workflow saved')
+    // The late answer to the replaced call changes nothing.
+    slow!({ target: 'e1', text: 'Save again.', waitFor: 'click', done: false, metrics })
+    await new Promise(r => setTimeout(r, 20))
+    expect(bubble()?.textContent).toContain('Now add the trigger.')
+
+    k.report('trigger added')
+    await vi.waitFor(() => expect(bubble()?.textContent).toContain('Done:'), { timeout: 3000 })
+    ;([...(bubble()?.querySelectorAll('button') ?? [])].find(b => b.textContent === 'Finish') as HTMLButtonElement).click()
+    expect(fake.of('/v1/tour/finish')[0].body).toMatchObject({ outcome: 'done', goalReached: true })
+    k.destroy()
+  })
+
   it('a click elsewhere is offtrack; Escape closes; requirements reach the screen', async () => {
     document.body.innerHTML = '<main><button data-tour="a">A</button><button id="b">B</button></main>'
     const fake = fakeFetch({

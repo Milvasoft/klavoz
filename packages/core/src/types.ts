@@ -49,8 +49,15 @@ export interface Labels {
 }
 
 export interface KlavozTheme {
-  /** Accent color, default #3D45AA. */
+  /** Accent color, default #3D45AA. Every color may be a CSS variable of the app, such as var(--accent), to follow its light and dark mode. */
   accent?: string
+  /** Text on the accent color, default white. */
+  onAccent?: string
+  /** The tour bubble: its background, text, quieter text and borders. Default: a light card. */
+  background?: string
+  text?: string
+  muted?: string
+  border?: string
   /** Corner radius in px, default 12. */
   radius?: number
   /** Font stack, default the system font. */
@@ -133,8 +140,13 @@ export interface Klavoz {
   playSteps(options: PlayOptions): Promise<void>
   stopTour(): void
   readonly tourActive: boolean
-  /** The app signals that the goal was reached (for example after a save). */
+  /** The app signals that the goal was reached (for example after a save): the tour ends. */
   goalReached(): void
+  /**
+   * The app says what just happened, such as "workflow saved". The tour goes on: the model reads it and decides whether that was the goal
+   * or a step on the way. For an action that is often only a part of what the user asked for.
+   */
+  report(fact: string): void
   /** What still blocks the goal, keyed by its source; an empty list clears the key. */
   setRequirements(key: string, list: string[]): void
   setUserData(data: Record<string, string[]>): void

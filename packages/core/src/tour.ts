@@ -37,6 +37,8 @@ interface Current {
   last: { target: string | null; text: string } | null
   shown: number
   goalReached: boolean
+  /** What the app said happened during this tour. */
+  reports: string[]
   controller: AbortController | null
 }
 
@@ -62,6 +64,12 @@ export const newId = (): string =>
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+/** Scrolls as little as needed; an element from outside the window goes to its middle, clear of fixed headers. */
+function bringIntoView(el: Element): void {
+  const r = el.getBoundingClientRect()
+  el.scrollIntoView?.({ block: r.top < 0 || r.bottom > window.innerHeight ? 'center' : 'nearest', inline: 'nearest' })
+}
 
 export class TourEngine {
   private tour: Current | null = null
@@ -96,7 +104,7 @@ export class TourEngine {
 
   private async begin(text: string, with_: Partial<Current>): Promise<void> {
     if (this.tour) this.finish('restarted')
-    const current: Current = { id: newId(), goal: text, mode: 'tagged', steps: [], script: null, last: null, shown: 0, goalReached: false, controller: null, ...with_ }
+    const current: Current = { id: newId(), goal: text, mode: 'tagged', steps: [], script: null, last: null, shown: 0, goalReached: false, reports: [], controller: null, ...with_ }
     this.tour = current
     this.mount()
     document.addEventListener('keydown', this.onKey, true)
@@ -138,6 +146,24 @@ export class TourEngine {
     this.clearStep()
     this.status = 'reached'
     this.render()
+  }
+
+  /** Something happened that may or may not be the goal: the next step is written knowing it. */
+  report(fact: string): void {
+    const text = fact.trim()
+    const current = this.tour
+    if (!text || !current) return
+    if (!current.reports.includes(text)) current.reports.push(text)
+    // The step shown was written before it happened.
+    if (this.status === 'step') void this.next('done')
+    else if (this.status === 'done') current.goalReached = true
+    else if (this.status === 'loading' && current.controller) {
+      // A step is being written without knowing it (a save answers after the click): it is asked again.
+      current.controller.abort()
+      current.controller = null
+      this.pending = false
+      void this.next(null)
+    }
   }
 
   destroy(): void {
@@ -184,6 +210,7 @@ export class TourEngine {
 
     const read = readScreen(this.deps.mode(), { ignore: this.deps.ignore, requirements: this.deps.requirements() })
     current.mode = read.mode
+    if (current.reports.length) read.screen.state = [`done during this tour: ${current.reports.slice(-5).join(', ')}`, read.screen.state].filter(Boolean).join('; ')
     const request: TourNextRequest = {
       tourId: current.id,
       goal: current.goal,
@@ -201,7 +228,7 @@ export class TourEngine {
 
     try {
       const step = await this.deps.api.post<TourStep>('/tour/next', request, controller.signal)
-      if (this.tour !== current || this.status !== 'loading') return
+      if (this.tour !== current || this.status !== 'loading' || controller.signal.aborted) return
       const target = step.target ? read.screen.elements.find(e => e.id === step.target) : undefined
       const el = step.target ? read.map.get(step.target) ?? null : null
       current.shown += 1
@@ -210,8 +237,10 @@ export class TourEngine {
       this.el = el
       this.step = { ...step, number: current.shown, screenMs: read.ms, elements: read.screen.elements.length }
       this.status = step.done ? 'done' : 'step'
+      // The app confirmed an action and the model says that was the goal.
+      if (step.done && current.reports.length) current.goalReached = true
       if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
-        try { (el as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' }) } catch { /* old engines */ }
+        try { bringIntoView(el) } catch { /* old engines */ }
       }
       this.render()
       if (this.status === 'step') this.arm(step.waitFor)
@@ -223,8 +252,11 @@ export class TourEngine {
       this.render()
       this.deps.emit('tour:error', { tourId: current.id, message: this.error })
     } finally {
-      if (current.controller === controller) current.controller = null
-      if (this.tour === current) this.pending = false
+      // A call that was replaced leaves the state to the one that replaced it.
+      if (current.controller === controller) {
+        current.controller = null
+        if (this.tour === current) this.pending = false
+      }
     }
   }
 
@@ -253,7 +285,7 @@ export class TourEngine {
     this.el = el
     this.step = { ...step, number: current.shown, screenMs, elements: el ? 1 : 0 }
     this.status = step.done ? 'done' : 'step'
-    try { el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) } catch { /* old engines */ }
+    try { if (el) bringIntoView(el) } catch { /* old engines */ }
     this.render()
     if (this.status === 'step') this.arm(step.waitFor)
     this.deps.emit('tour:step', { tourId: current.id, step, number: current.shown, screenMs, elements: el ? 1 : 0, mode: 'recorded', previous })
@@ -468,10 +500,10 @@ const TOUR_CSS = `
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid rgba(15, 18, 34, 0.08);
+  border: 1px solid var(--klz-border);
   border-radius: var(--klz-radius);
-  background: #fff;
-  color: #1b1d2a;
+  background: var(--klz-bg);
+  color: var(--klz-text);
   font-family: var(--klz-font);
   font-size: 14px;
   line-height: 1.45;
@@ -485,25 +517,25 @@ const TOUR_CSS = `
 .title { flex: 1; }
 .icon {
   display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
-  border: 0; border-radius: 50%; background: transparent; color: #6b6f85; cursor: pointer;
+  border: 0; border-radius: 50%; background: transparent; color: var(--klz-muted); cursor: pointer;
 }
-.icon:hover { background: rgba(15, 18, 34, 0.06); color: #1b1d2a; }
+.icon:hover { background: color-mix(in srgb, var(--klz-text) 8%, transparent); color: var(--klz-text); }
 .text { display: flex; align-items: center; gap: 8px; margin: 0; }
-.muted { color: #6b6f85; }
+.muted { color: var(--klz-muted); }
 .error { color: #c0392b; }
 .foot { display: flex; align-items: center; gap: 6px; }
 .spacer { flex: 1; }
 .btn {
-  height: 30px; padding: 0 12px; border: 1px solid rgba(15, 18, 34, 0.14); border-radius: 8px;
-  background: #fff; color: #1b1d2a; font: 500 13px var(--klz-font); cursor: pointer;
+  height: 30px; padding: 0 12px; border: 1px solid var(--klz-border); border-radius: 8px;
+  background: transparent; color: var(--klz-text); font: 500 13px var(--klz-font); cursor: pointer;
 }
-.btn:hover { background: rgba(15, 18, 34, 0.04); }
-.btn.primary { border-color: var(--klz-accent); background: var(--klz-accent); color: #fff; }
+.btn:hover { background: color-mix(in srgb, var(--klz-text) 6%, transparent); }
+.btn.primary { border-color: var(--klz-accent); background: var(--klz-accent); color: var(--klz-on-accent); }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn:focus-visible, .icon:focus-visible { outline: 2px solid var(--klz-accent); outline-offset: 2px; }
-.metrics { margin: 0; color: #8b8fa3; font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.metrics { margin: 0; color: var(--klz-muted); font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .spinner {
-  width: 14px; height: 14px; border: 2px solid rgba(15, 18, 34, 0.15); border-top-color: var(--klz-accent);
+  width: 14px; height: 14px; border: 2px solid var(--klz-border); border-top-color: var(--klz-accent);
   border-radius: 50%; animation: klz-spin .8s linear infinite; flex: none;
 }
 @keyframes klz-spin { to { transform: rotate(360deg); } }

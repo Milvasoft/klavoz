@@ -208,4 +208,30 @@ describe('what apps leave unmarked', () => {
     box(scroller, 0, 100, 200, 50)
     expect(labels(readScreen('untagged', { isVisible: () => true }))).toContain('Name (empty)')
   })
+
+  it('lists a switch whose real input is hidden, and points at its label', () => {
+    document.body.innerHTML = `<main>
+      <label id="sw"><input type="checkbox" checked aria-label="Job failed" style="display:none"><span>track</span></label>
+      <label id="off"><input type="checkbox" disabled aria-label="Locked" style="display:none"><span>track</span></label></main>`
+    const read = readScreen('untagged')
+    expect(read.screen.elements).toHaveLength(1)
+    expect(read.screen.elements[0]).toMatchObject({ role: 'input:checkbox' })
+    expect(read.screen.elements[0].label).toContain('Job failed')
+    expect(read.screen.elements[0].label).toContain('(checked)')
+    expect(read.map.get('e1')?.id).toBe('sw')
+  })
+
+  it('leaves out the button of an open list, so a step picks from the list', () => {
+    document.body.innerHTML = `<main><button aria-haspopup="listbox" aria-expanded="true">Connection</button>
+      <button aria-expanded="true">Panel</button><div role="listbox"><div role="option">claude</div></div></main>`
+    expect(readScreen('untagged').screen.elements.map(e => e.label)).toEqual(['claude'])
+    expect(readScreen('untagged').screen.state).toContain('open in front, to choose from: Connection')
+    document.querySelector('[role=listbox]')!.remove()
+    expect(readScreen('untagged').screen.elements.map(e => e.label)).toEqual(['Connection (open)', 'Panel (open)'])
+  })
+
+  it('leaves out tools that only show on hover', () => {
+    document.body.innerHTML = '<main><button>Step</button><div style="opacity:0"><span><button>Delete</button></span></div></main>'
+    expect(readScreen('untagged').screen.elements.map(e => e.label)).toEqual(['Step'])
+  })
 })

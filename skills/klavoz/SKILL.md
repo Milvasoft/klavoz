@@ -1,6 +1,6 @@
 ---
 name: klavoz
-description: Write and change web UI so that Klavoz, the live in-app guide, can lead users to it. Use whenever you add or change a page, menu, tab, dialog, form, button or route in an app that uses Klavoz (a "klavoz" or "@klavoz/*" dependency, data-tour attributes, or a klavoz.map.json), and when the user asks to add Klavoz, tag an app for Klavoz, update the Klavoz map, or fix a tour that cannot find something.
+description: Write and change web UI so that Klavoz, the live in-app guide, can lead users to it. Use whenever you add or change a page, menu, tab, dialog, form, button or route in an app that uses Klavoz (a "klavoz" or "@klavoz/*" dependency, data-tour attributes, or a klavoz.map.json), in any web app when the user's or the project's instructions say its UI must be ready for Klavoz, and when the user asks to add Klavoz, tag an app for Klavoz, update the Klavoz map, or fix a tour that cannot find something.
 ---
 
 # Building UI that Klavoz can guide through
@@ -102,6 +102,8 @@ await api.saveContact(form)
 klavoz.goalReached()
 ```
 
+- When a save is often only a part of what people ask for ("create a workflow with a webhook"), call
+  `klavoz.report('workflow saved')` instead of `goalReached()`: the tour goes on and decides from the whole goal.
 - `data-tour-state="contact-saved"` on the confirmation, so success can be read. Name it thing-result, in English, and set
   it from the action that ran, not from the text of the message.
 - Errors and notices in `role="alert"` or `role="status"`, so the tour can say why a step did not work.
@@ -114,7 +116,10 @@ Ordinary accessible HTML is what it reads best.
 - Real `<button>`, `<a href>`, `<input>`, `<select>`, not a `div` with a click handler. If a `div` must stay, give it a
   `role`, `tabindex="0"` and key handling.
 - A `<label>` for every field; `aria-label` for buttons that show only an icon.
-- `aria-selected` on tabs, `aria-pressed` on toggles, `aria-expanded` on what opens a menu.
+- `aria-selected` on tabs, `aria-pressed` on toggles, `aria-expanded` on every button that opens and closes something (a
+  panel too), and `aria-haspopup` when that is a list, menu or date picker. Without it a tour clicks the button again and
+  closes what it just opened.
+- Two buttons with the same text in one form ("Add", "Add") need an `aria-label` that tells them apart ("Add: Dates").
 - A disabled control is not offered. Say what enables it, with a requirement or visible text.
 - What shows only on hover cannot be pointed at. Keep it visible, or put it in a menu that opens with a click.
 
@@ -135,6 +140,14 @@ If the command is not available, do the same by hand: search the code for each `
 `data-tour` you touched.
 
 Then read one new entry as a user would: from the start page, does each click in `open` exist, in that order?
+
+## An app that must be ready for Klavoz but does not run it yet
+
+Do the tags, the map and the readable markup for the UI you build or change: they are plain attributes and one file, and
+cost the app nothing. Leave out what needs the package: do not install it, do not call `klavoz.*`, and do not connect a
+server, unless the user asks for Klavoz itself. Do not go back and tag screens you are not working on.
+
+Klavoz guides web pages. Native screens (React Native, Flutter, SwiftUI) need none of this.
 
 ## An app that has no tags yet
 

@@ -9,14 +9,14 @@ const words = (text: string) => text.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u
  * The places to tell the model about. A map that fits goes whole: the goal may be in another language than the labels,
  * so only the model can match them. From a bigger one, places that share words with the goal come first.
  */
-export function placesFor(places: AppPlace[] | undefined, goal = ''): AppPlace[] {
-  if (!places || places.length <= MAX_PLACES) return places ?? []
+export function placesFor(places: AppPlace[] | undefined, goal = '', max = MAX_PLACES): AppPlace[] {
+  if (!places || places.length <= max) return places ?? []
   const wanted = words(goal)
   const score = (p: AppPlace) => {
     const own = words(`${p.label} ${p.does ?? ''} ${p.tour}`)
     return wanted.filter(w => own.some(o => o.startsWith(w) || w.startsWith(o))).length
   }
-  const best = places.map((p, i) => ({ p, i, s: score(p) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, MAX_PLACES).map(x => x.p)
+  const best = places.map((p, i) => ({ p, i, s: score(p) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, max).map(x => x.p)
   // The way to a chosen place is of use only with the names of the tags on it.
   const kept = new Set(best.map(p => p.tour))
   const onTheWay = new Set(best.flatMap(p => p.open ?? []))
@@ -29,10 +29,10 @@ const short = (value: string | undefined, length: number) => {
 }
 
 /** The map as the model reads it; empty without places. */
-export function placesText(knowledge: AppKnowledge | null | undefined, goal = ''): string {
+export function placesText(knowledge: AppKnowledge | null | undefined, goal = '', max = MAX_PLACES): string {
   const all = knowledge?.places ?? []
   const label = new Map(all.map(p => [p.tour, p.label]))
-  const lines = placesFor(all, goal).map(p => {
+  const lines = placesFor(all, goal, max).map(p => {
     const parts = [short(p.tour, 60), short(p.label, 80)]
     if (p.route) parts.push(`page ${short(p.route, 120)}`)
     if (p.open?.length) parts.push(`open ${p.open.slice(0, 6).map(t => `${short(label.get(t), 40) || t} (${short(t, 60)})`).join(' > ')}`)

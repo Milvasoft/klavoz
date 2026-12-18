@@ -35,6 +35,18 @@ createKlavozServer({
 })
 ```
 
+### A backend in another language
+
+No Node server is needed. Answer `POST /v1/tour/next` and `/v1/tour/finish` yourself, in the shapes of
+[`@klavoz/protocol`](../packages/protocol/src/types.ts), with your own LLM client:
+
+1. At build time, write the system prompt to a file with `tourInstructions({ app, places }, '', Infinity)` from
+   `@klavoz/protocol` and ship the file with your backend. With `Infinity` it holds the whole map and stays the same from
+   step to step, so a provider's prompt cache keeps it. Let CI fail when the file is out of date.
+2. Send the model that text and the request (goal, screen, steps), and read its JSON answer. Drop a `target` that is not
+   in the request's `elements`.
+3. If your API has its own address, sign-in or response wrapper, pass a `fetch` to `createKlavoz` that adapts the call.
+
 ## 2. Tell it about your app
 
 `klavoz.config.json` (or the `knowledge` option):
@@ -145,6 +157,9 @@ klavoz.mountShowMe(document.querySelector('#chat-actions'), () => input.value)
   ```
 
 - **Goal reached.** Call `klavoz.goalReached()` after the save succeeds, so the tour ends and the stats count it.
+  Where a save is often only a part of what the user asked for ("create a workflow **with a webhook**"), call
+  `klavoz.report('workflow saved')` instead: the tour goes on, and the model decides whether that was the goal.
+- **Look.** `theme` takes the app's own CSS variables (`background: 'var(--surface)'`), so the bubble follows its dark mode.
 
 ## 5. Limit what a copied key can spend
 

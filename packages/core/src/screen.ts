@@ -21,6 +21,8 @@ const DECORATION = '[aria-hidden=true], svg, style, script, template, [class*=ma
 // What the page tells the user: alerts, passing messages and the errors of a form, with or without ARIA marks.
 const MESSAGES = ['[role=alert]', '[role=status]', ...['toast', 'Toast', 'snackbar', 'Snackbar', 'error', 'Error', 'invalid', 'Invalid'].map(c => `[class*=${c}]`)].join(', ')
 const NAV_LINKS = 'nav a[href], [role=navigation] a[href]'
+/** Most untagged elements outside the window: a long page would push out what the user sees. */
+const MAX_BELOW = 20
 /** Untagged mode lists fewer elements: every control of a page would drown the model. */
 export const MAX_UNTAGGED = 60
 
@@ -55,23 +57,54 @@ const hasLayout = () => {
   return !!r && (r.width > 0 || r.height > 0)
 }
 
+/** Above or below the window: the user has to scroll to it. */
+const outside = (el: Element): boolean => {
+  const r = el.getBoundingClientRect()
+  return r.bottom < 0 || r.top > window.innerHeight
+}
+
+/** Whether scrolling brings an element outside the window into it: a long page, or a menu with more than fits. */
+function canScrollTo(el: Element): boolean {
+  const rect = el.getBoundingClientRect()
+  for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    const { overflowY, position } = styleOf(n)
+    if (/auto|scroll/.test(overflowY) && n.scrollHeight > n.clientHeight + 1) {
+      const top = rect.top - n.getBoundingClientRect().top + n.scrollTop
+      return top > -1 && top < n.scrollHeight && !outside(n)
+    }
+    if (position === 'fixed') return false
+  }
+  const top = rect.top + window.scrollY
+  return top > -1 && top < document.documentElement.scrollHeight
+}
+
 function defaultVisible(layout: boolean) {
+  // Tools that show on hover wait in a see-through box: its opacity counts for everything in it.
+  const opaque = new Map<Element, boolean>()
+  const shows = (el: Element | null): boolean => {
+    if (!el) return true
+    let result = opaque.get(el)
+    if (result === undefined) {
+      const { opacity } = window.getComputedStyle(el)
+      result = (opacity === '' || Number(opacity) > 0.05) && shows(el.parentElement)
+      opaque.set(el, result)
+    }
+    return result
+  }
   return (el: Element): boolean => {
     if (layout) {
       const rect = el.getBoundingClientRect()
       if (rect.width < 2 || rect.height < 2) return false
-      if (rect.bottom < 0 || rect.right < 0 || rect.top > window.innerHeight || rect.left > window.innerWidth) return false
+      if (rect.right < 0 || rect.left > window.innerWidth || (outside(el) && !canScrollTo(el))) return false
     }
     for (let node: Element | null = el; node; node = node.parentElement) {
       if ((node as HTMLElement).hidden) return false
       const style = window.getComputedStyle(node)
       if (style.display === 'none' || (node === el && style.visibility === 'hidden')) return false
-      const opacity = style.opacity === '' ? 1 : Number(style.opacity)
-      if (opacity <= 0.05) return false
       // With a real layout the size check above already covers ancestors; one level is enough.
       if (layout) break
     }
-    return true
+    return shows(el)
   }
 }
 
@@ -263,8 +296,24 @@ export function readScreen(mode: 'tagged' | 'untagged' | 'auto', options: ReadSc
 
   const seen = new Set<Element>()
   const found: Element[] = []
+  // A styled switch or upload hides its real input; the user clicks the label drawn in its place.
+  const stands = new Map<Element, Element>()
+  const standIn = (el: Element): Element | null => {
+    if (!el.matches('input[type=checkbox], input[type=radio], input[type=file]') || isVisible(el)) return null
+    const label = el.closest('label') ?? (el.id ? document.querySelector(`label[for="${cssEscape(el.id)}"]`) : null)
+    return label && within(label) && usable(label) && !isCovered(label, excluded) ? label : null
+  }
   const add = (el: Element) => {
-    if (seen.has(el) || !within(el) || !usable(el) || isCovered(el, excluded)) return
+    if (seen.has(el)) return
+    const label = standIn(el)
+    if (label) {
+      if (seen.has(label) || (el as HTMLInputElement).disabled) return
+      seen.add(el)
+      stands.set(el, label)
+      found.push(el)
+      return
+    }
+    if (!within(el) || !usable(el) || isCovered(el, excluded)) return
     if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return
     seen.add(el)
     found.push(el)
@@ -291,21 +340,44 @@ export function readScreen(mode: 'tagged' | 'untagged' | 'auto', options: ReadSc
   const map = new Map<string, Element>()
   const elements: ScreenElement[] = []
   const limit = mode === 'tagged' ? MAX_ELEMENTS : Math.min(MAX_ELEMENTS, tagged + MAX_UNTAGGED)
+  // While a list, menu or date picker is open, a click anywhere else only closes it: its choices are all there is to use.
+  const panels = new Set<Element>(over)
   for (const el of found) {
+    if (!/^(option|menuitem|menuitemcheckbox|menuitemradio)$/.test(el.getAttribute('role') ?? '')) continue
+    let box = el.closest('[role=listbox], [role=menu]') ?? el
+    for (let n: Element | null = box; n && n !== document.body; n = n.parentElement) if (floats(n)) { box = n; break }
+    panels.add(box)
+  }
+  const inPanel = (el: Element) => [...panels].some(p => p.contains(el))
+  const opener = found.some(inPanel)
+    ? found.find(el => !el.matches('input, textarea') && el.getAttribute('aria-expanded') === 'true' && /^(listbox|menu|true|dialog|grid|tree)$/.test(el.getAttribute('aria-haspopup') ?? '')) ?? null
+    : null
+  // What is in the window comes first. Outside it, one row action stands for those of the other rows.
+  const names = new Set<string>()
+  const below: Element[] = []
+  const order = (list: Element[], most: number): Element[] => list.filter(el => {
+    if (opener && !inPanel(el)) return false
+    const tour = el.getAttribute('data-tour')
+    if (!outside(stands.get(el) ?? el)) { if (tour) names.add(tour); return true }
+    if (below.length < most && !(tour && names.has(tour))) { if (tour) names.add(tour); below.push(el) }
+    return false
+  }).concat(below.splice(0))
+  const listed = [...order(found.slice(0, tagged), MAX_ELEMENTS), ...order(found.slice(tagged), MAX_BELOW)]
+  for (const el of listed) {
     if (elements.length >= limit) break
     const label = withFill(el, labelOf(el))
     const scope = el.closest('[data-tour-scope]')
     const tour = el.getAttribute('data-tour') || (scope ? `${scope.getAttribute('data-tour-scope')}.field` : null)
     if (!label && !tour) continue
     const id = `e${elements.length + 1}`
-    map.set(id, el)
+    map.set(id, stands.get(el) ?? el)
     elements.push({ id, role: roleOf(el), label, tour: resolved === 'tagged' ? tour : null })
   }
 
   const screen: Screen = {
     route: routeOf(),
     title: clean(document.title, 120),
-    state: stateOf(dialog, usable),
+    state: stateOf(dialog, opener, el => usable(el) && !outside(el)),
     unmet: (options.requirements ?? []).map(r => clean(r, 160)).filter(Boolean).slice(0, 10),
     elements
   }
@@ -318,7 +390,7 @@ export function routeOf(): string {
   return maskPersonal(location.pathname + hash)
 }
 
-function stateOf(dialog: Element | null, usable: (el: Element) => boolean): string {
+function stateOf(dialog: Element | null, opener: Element | null, usable: (el: Element) => boolean): string {
   const parts: string[] = []
   const read = (el: Element | null) => (el ? textOf(el) : '')
   if (dialog) {
@@ -327,6 +399,7 @@ function stateOf(dialog: Element | null, usable: (el: Element) => boolean): stri
     const body = (describedBy && read(document.getElementById(describedBy))) || read(dialog.querySelector('p'))
     parts.push(`BLOCKING dialog in front: ${clean(title, 60) || 'untitled'}${body ? ` - ${clean(body, 200)}` : ''}. Only its controls are listed; it must be closed or answered first`)
   }
+  if (opener) parts.push(`open in front, to choose from: ${clean(labelOf(opener), 80) || 'a list'}. Only its choices are listed`)
   // Marks a page sets for the tour, such as "contact-saved" or unsaved changes.
   document.querySelectorAll('[data-tour-state]').forEach(s => {
     if (!usable(s)) return

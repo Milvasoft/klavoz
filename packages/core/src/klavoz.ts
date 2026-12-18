@@ -71,6 +71,7 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
     stopTour: () => tours.finish('closed'),
     get tourActive() { return tours.active },
     goalReached: () => tours.goalReached(),
+    report: fact => tours.report(fact),
     setRequirements(key, list) {
       if (list?.length) requirements.set(key, [...list])
       else requirements.delete(key)

@@ -15,8 +15,14 @@ export interface Layer {
 export function themeVars(theme: KlavozTheme = {}): string {
   return [
     `--klz-accent: ${theme.accent ?? DEFAULT_ACCENT}`,
+    `--klz-on-accent: ${theme.onAccent ?? '#fff'}`,
+    `--klz-bg: ${theme.background ?? '#fff'}`,
+    `--klz-text: ${theme.text ?? '#1b1d2a'}`,
+    `--klz-muted: ${theme.muted ?? '#6b6f85'}`,
+    `--klz-border: ${theme.border ?? 'rgba(15, 18, 34, 0.14)'}`,
     `--klz-radius: ${theme.radius ?? 12}px`,
-    `--klz-font: ${theme.font ?? DEFAULT_FONT}`
+    // The shadow root starts from the browser's own styles, so "inherit" is looked up on the page.
+    `--klz-font: ${(theme.font === 'inherit' ? getComputedStyle(document.body).fontFamily : theme.font) || DEFAULT_FONT}`
   ].join('; ')
 }
 
