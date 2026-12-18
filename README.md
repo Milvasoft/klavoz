@@ -7,6 +7,10 @@
 
 **Ask how, and Klavoz shows you, step by step, on your own screen.**
 
+Klavoz writes in-app product tours live with a language model. When a user asks "How do I create a workflow?", it
+reads the screen they are on now, points at the one thing to do next, waits for them to do it, then reads the screen
+again. Nobody writes or maintains tours, and the steps use the user's own data ("pick your order-api connection").
+
 ## See it
 
 One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haiku 5.5).
@@ -19,10 +23,7 @@ One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haik
 
 [![The Klavoz side panel starts a tour, records three steps and plays them back](docs/assets/demo-extension.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.0/demo-extension.mp4)
 
-
-Klavoz writes in-app product tours live with a language model. When a user asks "How do I create a workflow?", it
-reads the screen they are on now, points at the one thing to do next, waits for them to do it, then reads the screen
-again. Nobody writes or maintains tours, and the steps use the user's own data ("pick your order-api connection").
+## Why
 
 - **Live, not scripted:** one step at a time from the real screen. If the user wanders off, the tour follows them.
 - **Safe by design:** field values never leave the browser (only filled or empty), personal data in labels is masked,
