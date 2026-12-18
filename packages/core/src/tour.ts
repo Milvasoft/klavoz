@@ -9,7 +9,7 @@ import {
 } from '@klavoz/protocol'
 import type { Api } from './http.js'
 import { format } from './labels.js'
-import { readScreen } from './screen.js'
+import { readScreen, type ScreenRead } from './screen.js'
 import { watchRoute } from './route.js'
 import { createLayer, h, icon, isOwnUi, type Layer } from './ui.js'
 import type { KlavozEvents, KlavozTheme, Labels, PlayOptions } from './types.js'
@@ -17,6 +17,8 @@ import type { KlavozEvents, KlavozTheme, Labels, PlayOptions } from './types.js'
 export const STEP_TIMEOUT = 90_000
 export const SETTLE = 600
 export const TYPING_DONE = 1500
+/** How long a step waits for its element when the page takes it away: a redraw puts an equal one back. */
+export const REDRAW = 1000
 /** How long a played step waits for its element (a page or panel still loading). */
 export const FIND_TIMEOUT = 4000
 const BUBBLE_WIDTH = 320
@@ -77,6 +79,9 @@ export class TourEngine {
   private step: (TourStep & { number: number; screenMs: number; elements: number }) | null = null
   private error = ''
   private el: Element | null = null
+  /** Finds the step's element again after the page drew it anew. */
+  private refind: (() => Element | null) | null = null
+  private lost: { since: number; tried: number } | null = null
   private pending = false
   private layer: Layer | null = null
   private spot: HTMLDivElement | null = null
@@ -235,6 +240,7 @@ export class TourEngine {
       // Ids are only valid for one read: the history names the element by its label (or tour name).
       current.last = { target: target ? (target.label || target.tour || null) : null, text: step.text }
       this.el = el
+      this.refind = el && step.target ? this.finder(read, step.target) : null
       this.step = { ...step, number: current.shown, screenMs: read.ms, elements: read.screen.elements.length }
       this.status = step.done ? 'done' : 'step'
       // The app confirmed an action and the model says that was the goal.
@@ -283,6 +289,7 @@ export class TourEngine {
     current.shown = index + 1
     current.last = { target: planned?.label ?? null, text: step.text }
     this.el = el
+    this.refind = planned ? () => planned.find() : null
     this.step = { ...step, number: current.shown, screenMs, elements: el ? 1 : 0 }
     this.status = step.done ? 'done' : 'step'
     try { if (el) bringIntoView(el) } catch { /* old engines */ }
@@ -308,7 +315,10 @@ export class TourEngine {
   private arm(waitFor: WaitFor): void {
     const el = this.el
     let typing: ReturnType<typeof setTimeout> | undefined
-    const hit = (target: EventTarget | null) => !!el && target instanceof Node && (el === target || el.contains(target))
+    const hit = (target: EventTarget | null) => {
+      const now = this.el
+      return !!now && target instanceof Node && (now === target || now.contains(target))
+    }
 
     // A select (or a checkbox, radio) is done when its value changes, not when it is clicked open.
     const picks = !!el && el.matches('select, [role=combobox], [role=listbox], input[type=checkbox], input[type=radio]')
@@ -354,6 +364,8 @@ export class TourEngine {
     if (this.frame) cancelAnimationFrame(this.frame)
     this.frame = 0
     this.el = null
+    this.refind = null
+    this.lost = null
     this.rect = null
   }
 
@@ -368,12 +380,38 @@ export class TourEngine {
     if (event.key === 'Escape' && this.tour) this.finish('closed')
   }
 
+  // The same element in a later read: its tour name and role, else its label, and its place among equal ones.
+  private finder(read: ScreenRead, id: string): () => Element | null {
+    const alike = (r: ScreenRead, e: ScreenRead['screen']['elements'][number]) =>
+      r.screen.elements.filter(x => x.role === e.role && x.tour === e.tour && (e.tour || x.label === e.label))
+    const wanted = read.screen.elements.find(e => e.id === id)!
+    const place = alike(read, wanted).indexOf(wanted)
+    return () => {
+      const again = readScreen(read.mode, { ignore: this.deps.ignore })
+      const same = alike(again, wanted)
+      const found = same.length > 1 ? (same[place]?.label === wanted.label ? same[place] : same.find(x => x.label === wanted.label)) : same[0]
+      return found ? again.map.get(found.id) ?? null : null
+    }
+  }
+
   // Follows the element as the page moves; a step whose element is gone reads the screen again.
   private follow = () => {
     if (this.status !== 'step') return
     const el = this.el
     if (el) {
-      if (!el.isConnected) { void this.next('offtrack'); return }
+      if (!el.isConnected) {
+        // Asking the model on every redraw would send a request a second on a page that keeps refreshing.
+        const now = performance.now()
+        this.lost ??= { since: now, tried: 0 }
+        if (now - this.lost.tried > 100) {
+          this.lost.tried = now
+          const again = this.refind?.()
+          if (again?.isConnected) { this.el = again; this.lost = null; this.rect = null }
+          else if (now - this.lost.since > REDRAW) { void this.next('offtrack'); return }
+        }
+        this.frame = requestAnimationFrame(this.follow)
+        return
+      }
       const r = el.getBoundingClientRect()
       const prev = this.rect
       if (!prev || prev.top !== r.top || prev.left !== r.left || prev.width !== r.width || prev.height !== r.height) {

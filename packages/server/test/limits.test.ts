@@ -10,6 +10,12 @@ const chat = (headers: Record<string, string> = {}) => new Request('http://x/v1/
 })
 const status = async (r: Promise<Response>) => { const x = await r; await x.text(); return x.status }
 
+it('does not take localhost for one client', () => {
+  const l = new RateLimiter({ perMinute: 1, perDay: 1, perKeyPerDay: 3 }, () => 0)
+  for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) expect(l.take('k', ip)).toBeNull()
+  expect(l.take('k', '::1')?.scope).toBe('key')
+})
+
 describe('RateLimiter', () => {
   it('stops a client for the minute, then lets it go on', () => {
     let now = 0

@@ -129,11 +129,12 @@ limited by default. Past a limit the server answers 429 with `Retry-After`. Admi
 
 | `limits` | Default | What it bounds |
 |---|---|---|
-| `perMinute` | 60 | One client (IP address; an IPv6 /64) in a minute. |
-| `perDay` | 1000 | One client in a day. |
+| `perMinute` | 300 | One client (IP address; an IPv6 /64) in a minute. |
+| `perDay` | 5000 | One client in a day. |
 | `perKeyPerDay` | 10000 | One public key in a day, from everyone together. The cap on your model bill: set it to what you expect. |
 
-0 turns one off, `limits: false` all of them. An office behind one address shares the client limits. Counters are in
+0 turns one off, `limits: false` all of them. An office behind one address shares the client limits, and
+a tour takes about 12 requests a minute per person. Requests from the machine itself (localhost) count only for the key. Counters are in
 memory: a restart clears them, and several instances each count on their own.
 
 **Behind a reverse proxy** set `trustProxy: 1` (or the number of proxies), otherwise every user has the proxy's address

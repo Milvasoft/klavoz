@@ -147,4 +147,25 @@ describe('tour loop', () => {
     k.destroy()
     history.pushState({}, '', '/')
   })
+
+  it('follows a target the page draws again instead of asking the model each time; a target that is gone is asked about', async () => {
+    document.body.innerHTML = '<main><button data-tour="save">Save</button><button data-tour="other">Other</button></main>'
+    const fake = fakeFetch({
+      '/v1/tour/next': () => ({ target: 'e1', text: 'Save it.', waitFor: 'click', done: false, metrics }),
+      '/v1/tour/finish': () => ({ ok: true })
+    })
+    const k = createKlavoz({ server: 'http://k.test', fetch: fake.fetch })
+    await k.startTour({ goal: 'Save' })
+    const redraw = () => { document.querySelector('main')!.innerHTML = '<button data-tour="save">Save</button><button data-tour="other">Other</button>' }
+    for (let i = 0; i < 15; i++) { redraw(); await new Promise(r => setTimeout(r, 120)) }
+    expect(fake.of('/v1/tour/next')).toHaveLength(1)
+    ;(document.querySelector('[data-tour="save"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => expect(fake.of('/v1/tour/next')).toHaveLength(2), { timeout: 3000 })
+    expect(fake.of('/v1/tour/next')[1].body.steps[0].outcome).toBe('done')
+    await vi.waitFor(() => expect(bubble()?.getAttribute('data-status')).toBe('step'))
+    document.querySelector('[data-tour="save"]')!.remove()
+    await vi.waitFor(() => expect(fake.of('/v1/tour/next')).toHaveLength(3), { timeout: 3000 })
+    expect(fake.of('/v1/tour/next')[2].body.steps[1].outcome).toBe('offtrack')
+    k.destroy()
+  })
 })

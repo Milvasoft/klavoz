@@ -4,9 +4,9 @@
  * process: several instances each keep their own.
  */
 export interface LimitOptions {
-  /** Model requests a minute from one client (IP address). Default 60; 0 turns it off. */
+  /** Model requests a minute from one client (IP address). Default 300, so an office behind one address fits; 0 turns it off. */
   perMinute?: number
-  /** Model requests a day from one client. Default 1000; 0 turns it off. */
+  /** Model requests a day from one client. Default 5000; 0 turns it off. */
   perDay?: number
   /** Model requests a day with one public key (or all of them, without keys), whoever sends them. Default 10000; 0 turns it off. */
   perKeyPerDay?: number
@@ -31,8 +31,8 @@ export class RateLimiter {
 
   constructor(options: LimitOptions = {}, private readonly now: () => number = Date.now, private readonly max = MAX_COUNTERS) {
     this.limits = {
-      perMinute: limit(options.perMinute, 60, 'perMinute'),
-      perDay: limit(options.perDay, 1000, 'perDay'),
+      perMinute: limit(options.perMinute, 300, 'perMinute'),
+      perDay: limit(options.perDay, 5000, 'perDay'),
       perKeyPerDay: limit(options.perKeyPerDay, 10_000, 'perKeyPerDay')
     }
   }
@@ -40,7 +40,8 @@ export class RateLimiter {
   /** Counts a request, or says which limit stops it. A stopped request uses up none of the limits. */
   take(key: string, ip: string | null): LimitHit | null {
     const checks: Array<{ id: string; limit: number; window: number; scope: LimitHit['scope'] }> = []
-    const client = ip ? clientOf(ip) : null
+    // This machine itself is a developer or a proxy in front, never one client.
+    const client = ip && !isLoopback(ip) ? clientOf(ip) : null
     // Without an address every user would share one counter, so only the key's total applies.
     if (client) {
       checks.push({ id: `m|${client}`, limit: this.limits.perMinute, window: MINUTE, scope: 'minute' })
@@ -78,6 +79,8 @@ export class RateLimiter {
     }
   }
 }
+
+export const isLoopback = (ip: string) => /^(::ffff:)?127\.|^\[?::1\]?$/i.test(ip.trim())
 
 /** An IPv6 user usually owns a whole /64, so those addresses count as one client. */
 export function clientOf(ip: string): string {
