@@ -7,7 +7,7 @@
 
 **Ask how, and Klavoz shows you, step by step, on your own screen.**
 
-Klavoz writes in-app product tours live with a language model. When a user asks "How do I create a workflow?", it
+Klavoz writes in-app product tours live with a language model. When a user asks "How do I do this?", it
 reads the screen they are on now, points at the one thing to do next, waits for them to do it, then reads the screen
 again. Nobody writes or maintains tours, and the steps use the user's own data ("pick your order-api connection").
 
