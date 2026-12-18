@@ -14,7 +14,7 @@ createRoot(document.getElementById('root')!).render(
         variant="floating"
         title="Acme help"
         welcome="Hi! Ask me how to do anything in Acme CRM, and I'll show you on the screen."
-        suggestions={['How do I add a contact?', 'How do I create a deal?', 'Nasıl yeni kişi eklerim?']}
+        suggestions={['How do I add a contact?', 'How do I create a deal?', 'Where can I export my data?']}
       />
     </KlavozProvider>
   </StrictMode>
