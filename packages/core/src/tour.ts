@@ -21,6 +21,8 @@ export const TYPING_DONE = 1500
 export const REDRAW = 1000
 /** How long a played step waits for its element (a page or panel still loading). */
 export const FIND_TIMEOUT = 4000
+/** How many explanations in a row about an unchanged screen; the last one ends the tour. */
+export const MAX_TALK = 3
 const BUBBLE_WIDTH = 320
 const PAD = 6
 
@@ -37,6 +39,8 @@ interface Current {
   script: { options: PlayOptions; index: number } | null
   /** The step shown now, to record with its outcome. */
   last: { target: string | null; text: string } | null
+  /** Steps in a row that only explained, and the screen they were about. */
+  talk: { view: string; times: number } | null
   shown: number
   goalReached: boolean
   /** What the app said happened during this tour. */
@@ -109,7 +113,7 @@ export class TourEngine {
 
   private async begin(text: string, with_: Partial<Current>): Promise<void> {
     if (this.tour) this.finish('restarted')
-    const current: Current = { id: newId(), goal: text, mode: 'tagged', steps: [], script: null, last: null, shown: 0, goalReached: false, reports: [], controller: null, ...with_ }
+    const current: Current = { id: newId(), goal: text, mode: 'tagged', steps: [], script: null, last: null, talk: null, shown: 0, goalReached: false, reports: [], controller: null, ...with_ }
     this.tour = current
     this.mount()
     document.addEventListener('keydown', this.onKey, true)
@@ -232,8 +236,12 @@ export class TourEngine {
     current.controller = controller
 
     try {
-      const step = await this.deps.api.post<TourStep>('/tour/next', request, controller.signal)
+      let step = await this.deps.api.post<TourStep>('/tour/next', request, controller.signal)
       if (this.tour !== current || this.status !== 'loading' || controller.signal.aborted) return
+      // The same screen explained again and again: the model has nothing left to show, so the tour ends here.
+      const view = JSON.stringify([read.screen.route, read.screen.state, read.screen.elements.map(e => e.label)])
+      current.talk = step.target || step.done ? null : { view, times: current.talk?.view === view ? current.talk.times + 1 : 1 }
+      if (current.talk && current.talk.times >= MAX_TALK) step = { ...step, done: true }
       const target = step.target ? read.screen.elements.find(e => e.id === step.target) : undefined
       const el = step.target ? read.map.get(step.target) ?? null : null
       current.shown += 1

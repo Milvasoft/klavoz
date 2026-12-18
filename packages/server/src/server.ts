@@ -1,5 +1,5 @@
 import { chatInstructions, cut, parseStep, showMeTool, tourInput, tourInstructions } from '@klavoz/protocol'
-import type { AppKnowledge, ChatEvent, ChatMessage, ModelOption, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
+import type { AppKnowledge, ChatEvent, ChatMessage, ModelOption, ParsedStep, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
 import { RateLimiter, forwardedIp } from './limits.js'
 import type { LimitOptions } from './limits.js'
 import { buildModels, buildProviders, costOf, resolveModel } from './models.js'
@@ -60,6 +60,23 @@ export interface KlavozServer {
 
 // Thinking counts toward these limits, so they leave room for it; the answers themselves are short.
 const STEP_MAX_TOKENS = 2000
+
+/**
+ * The goal of a tour the chat starts: the user's own words. A model asked for the goal shortens it and drops the word that
+ * matters ("app user" becomes "user"). Its version only adds what earlier messages said, for a question such as "show me".
+ */
+function tourGoal(messages: ChatMessage[], fromModel: unknown): string {
+  const own = cut(messages[messages.length - 1].content, 280)
+  const goal = typeof fromModel === 'string' ? cut(fromModel, 200) : ''
+  const first = messages.filter(m => m.role === 'user').length < 2
+  return first || !goal || goal === own ? own : `${own} (${goal})`
+}
+
+/** A step from an answer that is prose, without any JSON in it. */
+function plainStep(answer: string): ParsedStep | null {
+  const text = cut(answer, 400)
+  return text && !/[{}]/.test(answer) ? { target: null, text, waitFor: 'none', done: false, inventedTarget: false } : null
+}
 const CHAT_MAX_TOKENS = 4096
 const STEP_TIMEOUT_MS = 60_000
 
@@ -219,7 +236,8 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
           inputTokens: sum(completion.inputTokens, again.inputTokens),
           outputTokens: sum(completion.outputTokens, again.outputTokens)
         }
-        step = parseStep(completion.text, ids)
+        // Twice a plain sentence instead of JSON: it is what the model has to say, so the user reads it.
+        step = parseStep(completion.text, ids) ?? plainStep(completion.text)
       } catch (e) {
         logger.warn(`Tour ${body.tourId} (${mode}): the second step call failed: ${message(e)}`)
       }
@@ -306,10 +324,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
                 if (tool || chunk.name !== 'show_me' || !allowTours) continue
                 // The tour takes over: the tool result is not sent back to the model, the turn ends here.
                 tool = true
-                const goal = typeof chunk.input.goal === 'string' && chunk.input.goal.trim()
-                  ? chunk.input.goal.trim()
-                  : body.messages[body.messages.length - 1].content
-                send({ type: 'tool', name: 'show_me', input: { goal: cut(goal, 500) } })
+                send({ type: 'tool', name: 'show_me', input: { goal: tourGoal(body.messages, chunk.input.goal) } })
               } else if (chunk.type === 'usage') {
                 inputTokens = chunk.inputTokens ?? inputTokens
                 outputTokens = chunk.outputTokens ?? outputTokens

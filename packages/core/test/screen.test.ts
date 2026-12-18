@@ -138,6 +138,15 @@ describe('wrapping labels', () => {
   })
 })
 
+describe('labels beside a field', () => {
+  it('name it when the app did not tie them together, and never name another field', () => {
+    document.body.innerHTML = `<main>
+      <div><label>User name</label><div><input type="text"></div></div>
+      <div><label>Dates</label><input type="text"><input type="text"></div></main>`
+    expect(readScreen('untagged').screen.elements.map(e => e.label)).toEqual(['User name (empty)', '(empty)', '(empty)'])
+  })
+})
+
 describe('placeholders', () => {
   it('are named as placeholders, and only while the field is empty', () => {
     document.body.innerHTML = '<main><label>Amount<input type="number" placeholder="0"></label></main>'
@@ -153,7 +162,10 @@ describe('what apps leave unmarked', () => {
     el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => null }) as DOMRect
   }
   const originalFromPoint = document.elementsFromPoint
-  afterEach(() => { document.elementsFromPoint = originalFromPoint })
+  afterEach(() => {
+    document.elementsFromPoint = originalFromPoint
+    delete (document.body as Partial<HTMLElement>).getBoundingClientRect
+  })
   const labels = (read: ReturnType<typeof readScreen>) => read.screen.elements.map(e => e.label)
 
   it('a shade over the window makes its content the dialog, with or without it inside', () => {
@@ -174,6 +186,28 @@ describe('what apps leave unmarked', () => {
       shade.style.backgroundColor = 'rgba(0, 0, 0, 0)'
       expect(readScreen('untagged', { isVisible: () => true }).screen.state).not.toContain('BLOCKING')
     }
+  })
+
+  it('a closed dialog that stays in the page blocks nothing', () => {
+    const page = (attrs: string) => {
+      document.body.innerHTML = `<main><button>New user</button></main><div id="layer" ${attrs}><div id="drawer" role="dialog" aria-modal="true"><button>Close</button></div></div>`
+      box(document.body, 0, 0, 1000, 800)
+      document.querySelectorAll('button').forEach(b => box(b, 20, 20, 80, 30))
+      box(document.getElementById('drawer')!, 400, 0, 600, 800)
+    }
+    for (const attrs of ['aria-hidden="true"', 'inert']) {
+      page(attrs)
+      const read = readScreen('untagged')
+      expect(labels(read)).toEqual(['New user'])
+      expect(read.screen.state).not.toContain('BLOCKING')
+    }
+    // Not marked as closed, but moved out at the right edge of the page (the window is wider by its scrollbar).
+    page('')
+    const edge = document.documentElement.clientWidth || window.innerWidth
+    box(document.getElementById('drawer')!, edge, 0, 600, 800)
+    expect(readScreen('untagged').screen.state).not.toContain('BLOCKING')
+    box(document.getElementById('drawer')!, edge - 600, 0, 600, 800)
+    expect(readScreen('untagged').screen.state).toContain('BLOCKING')
   })
 
   it('lists an open popup drawn outside the content area first, also over a dialog', () => {

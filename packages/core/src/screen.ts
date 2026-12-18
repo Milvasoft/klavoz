@@ -15,6 +15,8 @@ const CONTROLS = [
 export const OWN_UI = '[data-klavoz-ui]'
 // Only modal dialogs block the page; a side panel with role=dialog does not.
 const DIALOGS = '[aria-modal=true], [role=alertdialog], dialog[open]'
+/** A dialog that stays in the page while it is closed usually says so. */
+const CLOSED = '[aria-hidden=true], [inert]'
 const MAIN = 'main, [role=main]'
 // Icon fonts write the icon's name as text ("add", "delete"): it is not part of a label.
 const DECORATION = '[aria-hidden=true], svg, style, script, template, [class*=material-symbols], [class*=material-icons]'
@@ -60,7 +62,7 @@ const hasLayout = () => {
 /** Above or below the window: the user has to scroll to it. */
 const outside = (el: Element): boolean => {
   const r = el.getBoundingClientRect()
-  return r.bottom < 0 || r.top > window.innerHeight
+  return r.bottom < 0 || r.top >= window.innerHeight || (r.bottom === 0 && r.height > 0)
 }
 
 /** Whether scrolling brings an element outside the window into it: a long page, or a menu with more than fits. */
@@ -79,6 +81,8 @@ function canScrollTo(el: Element): boolean {
 }
 
 function defaultVisible(layout: boolean) {
+  // Without the scrollbar: a closed drawer waits right at the edge of the page.
+  const width = document.documentElement.clientWidth || window.innerWidth
   // Tools that show on hover wait in a see-through box: its opacity counts for everything in it.
   const opaque = new Map<Element, boolean>()
   const shows = (el: Element | null): boolean => {
@@ -95,7 +99,7 @@ function defaultVisible(layout: boolean) {
     if (layout) {
       const rect = el.getBoundingClientRect()
       if (rect.width < 2 || rect.height < 2) return false
-      if (rect.right < 0 || rect.left > window.innerWidth || (outside(el) && !canScrollTo(el))) return false
+      if (rect.right < 2 || rect.left > width - 2 || (outside(el) && !canScrollTo(el))) return false
     }
     for (let node: Element | null = el; node; node = node.parentElement) {
       if ((node as HTMLElement).hidden) return false
@@ -140,6 +144,18 @@ const labelText = (label: Element): string => {
   return textOf(copy)
 }
 
+const FIELDS = 'input:not([type=hidden]), select, textarea, [contenteditable=true], [contenteditable=""]'
+
+/** The label drawn beside a field that the app did not tie to it: the only one in the smallest box that holds this field alone. */
+const nearLabel = (el: Element): string => {
+  for (let n = el.parentElement, up = 0; n && up < 4; n = n.parentElement, up++) {
+    if (n.querySelectorAll(FIELDS).length > 1) return ''
+    const labels = [...n.querySelectorAll('label, legend')].filter(l => !l.contains(el))
+    if (labels.length) return labels.length === 1 ? labelText(labels[0]) : ''
+  }
+  return ''
+}
+
 const labelOf = (el: Element): string => {
   const aria = el.getAttribute('aria-label')
   const labelledBy = el.getAttribute('aria-labelledby')
@@ -152,6 +168,7 @@ const labelOf = (el: Element): string => {
   const text = isField ? '' : textOf(el)
   const wrapText = isField && wrapping ? labelText(wrapping) : ''
   const parts = [aria, byId, forLabel, wrapText, text, el.getAttribute('title')].map(p => clean(p, 80)).filter(Boolean)
+  if (!parts.length && isField) return clean(nearLabel(el), 80)
   return [...new Set(parts)].join(' · ').slice(0, 120)
 }
 
@@ -281,14 +298,14 @@ export function readScreen(mode: 'tagged' | 'untagged' | 'auto', options: ReadSc
   const started = performance.now()
   const excluded = options.ignore ? `${OWN_UI}, ${options.ignore}` : OWN_UI
   const isVisible = options.isVisible ?? defaultVisible(hasLayout())
-  const usable = (el: Element) => !el.closest(excluded) && isVisible(el)
+  const usable = (el: Element) => !el.closest(excluded) && !el.closest('[inert]') && isVisible(el)
 
   const resolved: 'tagged' | 'untagged' = mode === 'auto'
     ? ([...document.querySelectorAll('[data-tour]')].some(el => !el.closest(excluded)) ? 'tagged' : 'untagged')
     : mode
 
   // The dialog in front, if one is open: everything behind it cannot be used until it is closed or answered.
-  const dialogs = [...document.querySelectorAll(DIALOGS)].filter(d => !d.parentElement?.closest(DIALOGS) && usable(d))
+  const dialogs = [...document.querySelectorAll(DIALOGS)].filter(d => !d.parentElement?.closest(DIALOGS) && !d.closest(CLOSED) && usable(d))
   const dialog = dialogs[dialogs.length - 1] ?? unmarkedDialog(excluded)
   const hasMain = !!document.querySelector(MAIN)
   const over = dialog || hasMain ? popups(dialog) : []

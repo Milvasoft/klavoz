@@ -49,6 +49,23 @@ describe('chat through server.fetch', () => {
     expect((seen as unknown as StreamRequest).messages.map(m => m.role)).toEqual(['user', 'assistant', 'user'])
   })
 
+  it('starts the tour with the user\'s own words, not with the model\'s shorter version', async () => {
+    const provider: KlavozProvider = {
+      name: 'fake',
+      async complete() { throw new Error('unused') },
+      async *stream() { yield { type: 'tool', name: 'show_me', input: { goal: 'add a user' } } }
+    }
+    const f = createKlavozServer({ knowledge, providers: { custom: { fake: provider } }, models: [{ id: 'fake/m', label: 'M', provider: 'fake' }], logger: silent })
+    const goal = async (...said: string[]) => {
+      const events = await readEvents(await f.fetch(post('/v1/chat', { messages: said.map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content })) })))
+      const tool = events.find(e => e.type === 'tool')
+      return tool?.type === 'tool' ? tool.input.goal : null
+    }
+    expect(await goal('How do I add an app user?')).toBe('How do I add an app user?')
+    // Later in a talk the words may lean on what was said before.
+    expect(await goal('What is an app user?', 'Someone who signed up.', 'Show me how to add one')).toBe('Show me how to add one (add a user)')
+  })
+
   it('caps the history, clamps settings, builds the system prompt and stops after show_me', async () => {
     let seen: StreamRequest | null = null
     const provider: KlavozProvider = {

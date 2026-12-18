@@ -57,6 +57,25 @@ describe('tour loop', () => {
     k.destroy()
   })
 
+  it('explaining an unchanged screen over and over ends the tour instead of going on', async () => {
+    document.body.innerHTML = '<main><button>Export</button></main>'
+    const fake = fakeFetch({
+      '/v1/tour/next': () => ({ target: null, text: `No way here ${fake.of('/v1/tour/next').length}.`, waitFor: 'none', done: false, metrics }),
+      '/v1/tour/finish': () => ({ ok: true })
+    })
+    const k = createKlavoz({ server: 'http://k.test', fetch: fake.fetch, locale: 'en' })
+    const press = (name: string) => ([...(bubble()?.querySelectorAll('button') ?? [])].find(b => b.textContent === name) as HTMLButtonElement).click()
+    await k.startTour({ goal: 'Add a user' })
+    for (const n of [2, 3]) {
+      press('Next')
+      await vi.waitFor(() => expect(bubble()?.textContent).toContain(`No way here ${n}.`), { timeout: 3000 })
+    }
+    press('Finish')
+    expect(k.tourActive).toBe(false)
+    expect(fake.of('/v1/tour/next')).toHaveLength(3)
+    k.destroy()
+  })
+
   it('report goes on with the tour, replaces a step written without it, and counts once the model says done', async () => {
     document.body.innerHTML = '<main><button data-tour="save">Save</button><button data-tour="add-trigger">Add trigger</button></main>'
     let slow: ((v: unknown) => void) | null = null

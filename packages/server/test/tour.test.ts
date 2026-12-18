@@ -137,12 +137,21 @@ describe('step retry', () => {
   })
 
   it('answers 502 when the second answer is unreadable too', async () => {
-    const provider = fake(['junk', 'still junk'])
+    const provider = fake(['{"target":', '{"target": still broken'])
     const s = createKlavozServer({ providers: { custom: { fake: provider } }, models, logger: silent })
     const res = await s.fetch(post('/v1/tour/next', tourRequest()))
     expect(res.status).toBe(502)
     expect(await res.json()).toHaveProperty('error')
     expect(s.stats()[0]).toMatchObject({ steps: 1, failures: 1 })
+  })
+
+  it('shows an answer that is prose twice as an explanation', async () => {
+    const provider = fake(['No button here adds one.', 'No button here adds one.'])
+    const s = createKlavozServer({ providers: { custom: { fake: provider } }, models, logger: silent })
+    const res = await s.fetch(post('/v1/tour/next', tourRequest()))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ target: null, text: 'No button here adds one.', waitFor: 'none', done: false })
+    expect(provider.calls).toBe(2)
   })
 
   it('counts an invented target', async () => {

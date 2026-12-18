@@ -1,6 +1,6 @@
 {
   "name": "@klavoz/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "React bindings for Klavoz: provider, hooks, a chat component with model settings, and a Show me button.",
   "license": "Apache-2.0",
   "author": "Milvasoft",

@@ -89,7 +89,8 @@ async function main(): Promise<void> {
         mode: settings.mode,
         locale: settings.locale || undefined,
         debug: settings.debug,
-        labels: settings.locale.toLowerCase().startsWith('tr') ? K.labelsTr : undefined,
+        // Without a language of its own the bubble speaks the page's, else the browser's.
+        labels: /^tr/i.test(settings.locale || document.documentElement.lang || navigator.language) ? K.labelsTr : undefined,
         ignore: '[data-klavoz-ext]',
         fetch: net.fetch
       })

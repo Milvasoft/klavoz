@@ -1,6 +1,6 @@
 {
   "name": "klavoz",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Klavoz browser engine: AI-written live product tours read from the screen the user is on, plus a headless chat client.",
   "license": "Apache-2.0",
   "author": "Milvasoft",
