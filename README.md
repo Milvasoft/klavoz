@@ -15,13 +15,13 @@ again. Nobody writes or maintains tours, and the steps use the user's own data (
 
 One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haiku 5.5).
 
-**In the app's chat:** two questions, two tours. ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.1.0/demo-chat.mp4))
+**In the app's chat:** two questions, two tours. ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-chat.mp4))
 
-[![A user asks how to add a contact and where to export data; Klavoz shows each step on the screen](docs/assets/demo-chat.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.0/demo-chat.mp4)
+[![A user asks how to add a contact and where to export data; Klavoz shows each step on the screen](docs/assets/demo-chat.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-chat.mp4)
 
-**With the [Chrome extension](apps/extension):** connect, try a tour on a site without code changes, record a goal and play it back. ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.1.0/demo-extension.mp4))
+**With the [Chrome extension](apps/extension):** connect, try a tour on a site without code changes, record a goal and play it back. ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-extension.mp4))
 
-[![The Klavoz side panel starts a tour, records three steps and plays them back](docs/assets/demo-extension.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.0/demo-extension.mp4)
+[![The Klavoz side panel starts a tour, records three steps and plays them back](docs/assets/demo-extension.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-extension.mp4)
 
 ## Why
 
