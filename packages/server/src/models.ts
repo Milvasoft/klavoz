@@ -2,11 +2,13 @@ import type { ModelOption } from '@klavoz/protocol'
 import { anthropicProvider } from './providers/anthropic.js'
 import { mockProvider } from './providers/mock.js'
 import { openaiProvider } from './providers/openai.js'
+import { preset, presetNames } from './providers/presets.js'
+import type { PresetName } from './providers/presets.js'
 import type { KlavozProvider } from './providers/types.js'
 
-export interface ProviderOptions {
+/** The providers known by name (gemini, mistral, groq, azure...) take their key; azure and bedrock also their baseUrl. */
+export interface ProviderOptions extends Partial<Record<PresetName, { apiKey: string; baseUrl?: string }>> {
   anthropic?: { apiKey: string; baseUrl?: string }
-  openai?: { apiKey: string; baseUrl?: string }
   /** OpenAI-compatible servers, such as { name: 'ollama', baseUrl: 'http://localhost:11434/v1' }. */
   compatible?: Array<{ name: string; baseUrl: string; apiKey?: string }>
   /** The deterministic mock model (mock/mock), no key needed. */
@@ -28,10 +30,44 @@ const ANTHROPIC_DEFAULTS: Array<[string, string]> = [
   ['claude-opus-5-5', 'Claude Opus 5.5']
 ]
 
+/** The providers whose keys are in the environment, as klavoz-server reads them. */
+export function providersFromEnv(vars: Record<string, string | undefined>): ProviderOptions {
+  const read = (name: string) => vars[name]?.trim() || undefined
+  const found: ProviderOptions = {}
+  const anthropic = read('ANTHROPIC_API_KEY')
+  if (anthropic) found.anthropic = { apiKey: anthropic, baseUrl: read('ANTHROPIC_BASE_URL') }
+  for (const name of presetNames) {
+    const apiKey = preset(name).env.map(read).find(Boolean)
+    if (apiKey) found[name] = { apiKey, baseUrl: read(`${name.toUpperCase()}_BASE_URL`) ?? ownUrl(name, read) }
+  }
+  const url = read('KLAVOZ_COMPATIBLE_URL')
+  if (url) found.compatible = [{ name: read('KLAVOZ_COMPATIBLE_NAME') ?? 'ollama', baseUrl: url, apiKey: read('KLAVOZ_COMPATIBLE_KEY') }]
+  return found
+}
+
+function ownUrl(name: PresetName, read: (name: string) => string | undefined): string | undefined {
+  if (name === 'azure') {
+    const endpoint = read('AZURE_OPENAI_ENDPOINT')?.replace(/\/+$/, '')
+    return endpoint && (/\/v1$/.test(endpoint) ? endpoint : `${endpoint}/openai/v1`)
+  }
+  if (name === 'bedrock') {
+    const region = read('AWS_REGION') ?? read('AWS_DEFAULT_REGION')
+    return region && `https://bedrock-mantle.${region}.api.aws/v1`
+  }
+  return undefined
+}
+
 export function buildProviders(options: ProviderOptions = {}, warn: (msg: string) => void): Map<string, KlavozProvider> {
   const providers = new Map<string, KlavozProvider>()
   if (options.anthropic?.apiKey) providers.set('anthropic', anthropicProvider(options.anthropic))
-  if (options.openai?.apiKey) providers.set('openai', openaiProvider({ name: 'openai', ...options.openai }))
+  for (const name of presetNames) {
+    const given = options[name]
+    if (!given?.apiKey) continue
+    const { baseUrl, maxTokensField, effort, keyHeader } = preset(name)
+    const url = given.baseUrl ?? baseUrl
+    if (!url) { warn(`Klavoz: skipped ${name}: it needs your own baseUrl.`); continue }
+    providers.set(name, openaiProvider({ name, apiKey: given.apiKey, baseUrl: url, maxTokensField, effort, keyHeader }))
+  }
   for (const c of options.compatible ?? []) {
     const name = c?.name?.trim()
     if (!name || !c.baseUrl || name.includes('/') || providers.has(name) || name === 'mock') {
@@ -66,7 +102,7 @@ export function buildModels(given: ModelOption[] | undefined, providers: Map<str
   for (const name of providers.keys()) {
     if (name === 'anthropic') for (const [id, label] of ANTHROPIC_DEFAULTS) add({ id: `anthropic/${id}`, label, provider: 'anthropic', temperature: false })
     else if (name === 'mock') add({ id: 'mock/mock', label: 'Mock (no model)', provider: 'mock' })
-    else warn(`Klavoz: the provider "${name}" has no models; list them in models (ids like ${name}/<model>).`)
+    else warn(`Klavoz: the provider "${name}" has no models; list them in models or KLAVOZ_MODELS (ids like ${name}/<model>).`)
   }
   return models
 }

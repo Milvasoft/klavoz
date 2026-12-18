@@ -2,12 +2,13 @@
 
 ## 1. Run a server
 
-The browser never holds a model key. It talks to a Klavoz server, yours or Klavoz Cloud.
+The browser never holds a model key. It talks to a Klavoz server.
 
 ```bash
 ANTHROPIC_API_KEY=... npx @klavoz/server --config klavoz.config.json --port 8787
 # or
-docker run -p 8787:8787 -e ANTHROPIC_API_KEY=... -v $PWD/klavoz.config.json:/app/klavoz.config.json milvasoft/klavoz-server
+docker build -f packages/server/Dockerfile -t klavoz-server .   # in a clone of the repository
+docker run -p 8787:8787 -e ANTHROPIC_API_KEY=... -v $PWD/klavoz.config.json:/app/klavoz.config.json klavoz-server
 ```
 
 Or mount it inside your own backend; it is a standard `fetch` handler:

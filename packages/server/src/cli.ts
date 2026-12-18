@@ -7,7 +7,9 @@ import { checkPlaces, readCode } from './check.js'
 import { createKlavozServer } from './server.js'
 import type { KlavozServerOptions } from './server.js'
 import type { LimitOptions } from './limits.js'
+import { providersFromEnv } from './models.js'
 import type { ProviderOptions } from './models.js'
+import { PRESETS } from './providers/presets.js'
 import { serve } from './node.js'
 
 interface ConfigFile {
@@ -17,6 +19,8 @@ interface ConfigFile {
   places?: AppPlace[] | string
   knowledge?: AppKnowledge
   models?: ModelOption[]
+  /** OpenAI-compatible servers; apiKeyEnv is the name of the environment variable with the key. */
+  compatible?: Array<{ name: string; baseUrl: string; apiKeyEnv?: string }>
   defaultModel?: string
   tourModel?: string
   keys?: { public?: string[]; admin?: string[] }
@@ -35,9 +39,14 @@ Usage: klavoz-server [--config klavoz.config.json] [--port 8787] [--host 0.0.0.0
 check compares the app's map with the data-tour tags in its code, and ends with 1 when a tour would go wrong
 (--strict: also when a tag is not in the map).
 
-Config file (default ./klavoz.config.json): app, goals, places (the map, or the path of its file), models, defaultModel, tourModel, keys, allowedOrigins, basePath, statsFile,
+Config file (default ./klavoz.config.json): app, goals, places (the map, or the path of its file), models, defaultModel, tourModel,
+compatible (OpenAI-compatible servers: name, baseUrl, apiKeyEnv), keys, allowedOrigins, basePath, statsFile,
 limits (perMinute, perDay, perKeyPerDay), trustProxy.
-Environment: ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, OPENAI_API_KEY, OPENAI_BASE_URL, KLAVOZ_COMPATIBLE_URL,
+Keys (the provider's name starts its model ids): anthropic ANTHROPIC_API_KEY,
+${Object.entries(PRESETS).map(([name, p]) => `${name} ${p.env[0]}`).join(', ').replace(/(.{80,110}?,) /g, '$1\n')}.
+azure also needs AZURE_OPENAI_ENDPOINT, bedrock AWS_REGION. <NAME>_BASE_URL changes an address.
+Models: KLAVOZ_MODELS=openai/<model>,groq/<model> (the first is the chat's default), KLAVOZ_TOUR_MODEL.
+Environment: KLAVOZ_COMPATIBLE_URL,
 KLAVOZ_COMPATIBLE_NAME (default ollama), KLAVOZ_COMPATIBLE_KEY, KLAVOZ_PUBLIC_KEYS, KLAVOZ_ADMIN_KEYS (comma separated),
 KLAVOZ_MOCK=1, KLAVOZ_PORT, KLAVOZ_HOST, KLAVOZ_STATS_FILE,
 KLAVOZ_LIMIT_PER_MINUTE, KLAVOZ_LIMIT_PER_DAY, KLAVOZ_LIMIT_PER_KEY_PER_DAY (0 is off), KLAVOZ_TRUST_PROXY (number of proxies).`
@@ -94,19 +103,27 @@ async function main() {
   if (places && !known) fail('the config has places but no app (name and description)')
   const knowledge = known && places ? { ...known, places } : known
 
-  const providers: ProviderOptions = {}
-  const anthropicKey = env('ANTHROPIC_API_KEY')
-  if (anthropicKey) providers.anthropic = { apiKey: anthropicKey, baseUrl: env('ANTHROPIC_BASE_URL') }
-  const openaiKey = env('OPENAI_API_KEY')
-  if (openaiKey) providers.openai = { apiKey: openaiKey, baseUrl: env('OPENAI_BASE_URL') }
-  const compatibleUrl = env('KLAVOZ_COMPATIBLE_URL')
-  if (compatibleUrl) providers.compatible = [{ name: env('KLAVOZ_COMPATIBLE_NAME') ?? 'ollama', baseUrl: compatibleUrl, apiKey: env('KLAVOZ_COMPATIBLE_KEY') }]
+  const providers: ProviderOptions = providersFromEnv(process.env)
+  for (const c of config.compatible ?? []) {
+    (providers.compatible ??= []).push({ name: c.name, baseUrl: c.baseUrl, apiKey: c.apiKeyEnv ? env(c.apiKeyEnv) : undefined })
+  }
   const mock = env('KLAVOZ_MOCK') === '1' || env('KLAVOZ_MOCK') === 'true'
-  if (mock || (!anthropicKey && !openaiKey && !compatibleUrl)) {
-    if (!mock) console.warn('No provider key found (ANTHROPIC_API_KEY, OPENAI_API_KEY or KLAVOZ_COMPATIBLE_URL): using the mock model.')
-    else console.warn('KLAVOZ_MOCK is set: using the mock model.')
+  const real = Object.keys(providers)
+  if (mock) {
+    console.warn('KLAVOZ_MOCK is set: using the mock model.')
+    for (const name of real) delete providers[name as keyof ProviderOptions]
     providers.mock = true
-    if (mock) { delete providers.anthropic; delete providers.openai; delete providers.compatible }
+  } else if (!real.length) {
+    console.warn('No provider key found (such as ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY): using the mock model.')
+    providers.mock = true
+  }
+
+  const named = list(env('KLAVOZ_MODELS'))
+  const models: ModelOption[] | undefined = named.length
+    ? named.map(id => config.models?.find(m => m.id === id) ?? { id, label: id.slice(id.indexOf('/') + 1), provider: id.slice(0, id.indexOf('/')) })
+    : config.models
+  if (!mock && real.length && !providers.anthropic && !models?.length) {
+    fail(`found a key for ${real.join(', ')}; now name the models to offer, such as KLAVOZ_MODELS=${providers.compatible ? providers.compatible[0].name : real[0]}/<model> (or "models" in the config)`)
   }
 
   const keys = {
@@ -134,9 +151,9 @@ async function main() {
     trustProxy: number('KLAVOZ_TRUST_PROXY') ?? config.trustProxy,
     knowledge,
     providers,
-    models: config.models,
-    defaultModel: config.defaultModel,
-    tourModel: config.tourModel,
+    models,
+    defaultModel: named[0] ?? config.defaultModel,
+    tourModel: env('KLAVOZ_TOUR_MODEL') ?? config.tourModel,
     keys,
     allowedOrigins: config.allowedOrigins ?? '*',
     basePath: config.basePath,

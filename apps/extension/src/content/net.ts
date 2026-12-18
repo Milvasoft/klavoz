@@ -76,7 +76,10 @@ function proxyFetch(req: ProxyRequest, signal: AbortSignal | null | undefined, d
         })
         const nullBody = msg.status === 204 || msg.status === 304
         settled = true
-        resolve(new Response(nullBody ? null : body, { status: msg.status, statusText: msg.statusText, headers: msg.headers }))
+        const response = new Response(nullBody ? null : body, { status: msg.status, statusText: msg.statusText, headers: msg.headers })
+        // A Response made here has no address; errors name the server with it.
+        Object.defineProperty(response, 'url', { value: req.url })
+        resolve(response)
       } else if (msg.t === 'chunk') {
         controller?.enqueue(encoder.encode(msg.data))
       } else if (msg.t === 'end') {

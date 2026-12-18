@@ -72,4 +72,13 @@ describe('chat client', () => {
     await k.getConfig()
     expect(fake.of('/v1/config')).toHaveLength(1)
   })
+
+  it('says so when something else answers at the server address', async () => {
+    const page = (async () => new Response('<!DOCTYPE html><title>App</title>', { headers: { 'Content-Type': 'text/html' } })) as typeof fetch
+    const k = createKlavoz({ server: 'http://k.test', fetch: page })
+    let message = ''
+    await k.chat.send({ messages: [{ role: 'user', content: 'hi' }] }, { onError: m => { message = m } }).done
+    expect(message).toMatch(/no Klavoz server.*web page/)
+    await expect(k.getConfig()).rejects.toThrow(/no Klavoz server/)
+  })
 })

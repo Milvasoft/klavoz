@@ -1,8 +1,8 @@
 # @klavoz/server
 
 The Klavoz server: writes in-app tour steps live with a model, one step at a time, from the screen the user is on, and
-runs the built-in chat (which can start a tour through the `show_me` tool). Anthropic, OpenAI, any OpenAI-compatible
-server (Ollama, vLLM, LM Studio, OpenRouter) or a mock model that needs no key. No SDKs, no runtime dependencies besides
+runs the built-in chat (which can start a tour through the `show_me` tool). It works with
+Anthropic, OpenAI, Gemini and [every other common provider](#models-and-providers), local models, or a mock that needs no key. No SDKs, no runtime dependencies besides
 `@klavoz/protocol`.
 
 ## Quick start
@@ -10,10 +10,11 @@ server (Ollama, vLLM, LM Studio, OpenRouter) or a mock model that needs no key. 
 ```sh
 npx @klavoz/server                         # mock model, http://localhost:8787
 ANTHROPIC_API_KEY=sk-ant-... npx @klavoz/server --config klavoz.config.json --port 8787
+GEMINI_API_KEY=... KLAVOZ_MODELS=gemini/<model> npx @klavoz/server
 ```
 
 Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1/tour/stats` (admin key),
-`POST /v1/chat` (server-sent events), `GET /health`. The contract is in `@klavoz/protocol` and `docs/PLAN.md`.
+`POST /v1/chat` (server-sent events), `GET /health`. The contract is in `@klavoz/protocol` and [docs/PLAN.md](https://github.com/Milvasoft/klavoz/blob/master/docs/PLAN.md).
 
 ## Config
 
@@ -22,21 +23,53 @@ Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1
 | Field | What |
 |---|---|
 | `app`, `goals` | What the app is and how to reach common goals (`match` words, `hint`, `doneWhen`). |
-| `places` | The app's map, or the path of its file (`"./klavoz.map.json"`): what is on other pages, in tabs and menus. See [the map](../../docs/integration.md#the-map-what-is-not-on-the-screen); `klavoz-server check` compares it with the code. |
+| `places` | The app's map, or the path of its file (`"./klavoz.map.json"`): what is on other pages, in tabs and menus. See [the map](https://github.com/Milvasoft/klavoz/blob/master/docs/integration.md#the-map-what-is-not-on-the-screen); `klavoz-server check` compares it with the code. |
 | `models` | Offered models, ids `provider/model`, with an optional `price: { input, output }` in USD per million tokens. No price, no cost. `temperature: false` hides the chat's temperature setting for a model without one (set for the Claude 5.5 models). |
 | `defaultModel`, `tourModel` | Chat default; tour default (a fast one: the first haiku when not set). |
+| `compatible` | OpenAI-compatible servers: `[{ name, baseUrl, apiKeyEnv }]`; `apiKeyEnv` names the environment variable with the key. |
 | `keys` | `{ public: [...], admin: [...] }`. None: everything is open (development). |
 | `allowedOrigins` | `"*"` (default) or a list of origins. Add `"chrome-extension://*"` while you use the Klavoz Chrome extension. |
 | `limits`, `trustProxy` | Request limits and the number of reverse proxies in front; see [Limits](#limits). |
 | `basePath`, `statsFile` | Route prefix; JSON file that keeps the tour stats across restarts. |
 
-Environment: `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `KLAVOZ_COMPATIBLE_URL`
-(+ `KLAVOZ_COMPATIBLE_NAME`, default `ollama`, and `KLAVOZ_COMPATIBLE_KEY`), `KLAVOZ_PUBLIC_KEYS`, `KLAVOZ_ADMIN_KEYS`
+Environment: the keys [below](#models-and-providers), `KLAVOZ_MODELS`, `KLAVOZ_TOUR_MODEL`, `KLAVOZ_PUBLIC_KEYS`, `KLAVOZ_ADMIN_KEYS`
 (comma separated), `KLAVOZ_MOCK=1`, `KLAVOZ_PORT` (default 8787), `KLAVOZ_HOST`, `KLAVOZ_STATS_FILE`,
 `KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`.
 
-Without `models`, Anthropic offers `anthropic/claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`. OpenAI and
-compatible servers need their models listed (`openai/<model>`, `ollama/llama3.1:8b`).
+## Models and providers
+
+Set the key of one or more providers and name the models to offer as `<provider>/<model>`, in `models` or in
+`KLAVOZ_MODELS` (comma separated; the first one is the chat's default). `KLAVOZ_TOUR_MODEL` picks the model that writes
+the steps: take a small, fast one.
+
+| Provider | Key | | Provider | Key |
+|---|---|---|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` | | `zai` (GLM) | `ZAI_API_KEY` |
+| `openai` | `OPENAI_API_KEY` | | `cerebras` | `CEREBRAS_API_KEY` |
+| `gemini` | `GEMINI_API_KEY` | | `together` | `TOGETHER_API_KEY` |
+| `azure` | `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT` | | `fireworks` | `FIREWORKS_API_KEY` |
+| `bedrock` | `AWS_BEARER_TOKEN_BEDROCK`, `AWS_REGION` | | `nvidia` | `NVIDIA_API_KEY` |
+| `mistral` | `MISTRAL_API_KEY` | | `huggingface` | `HF_TOKEN` |
+| `groq` | `GROQ_API_KEY` | | `openrouter` | `OPENROUTER_API_KEY` |
+| `deepseek` | `DEEPSEEK_API_KEY` | | `vercel` (AI Gateway) | `AI_GATEWAY_API_KEY` |
+| `xai` | `XAI_API_KEY` | | `cohere` | `COHERE_API_KEY` |
+| `moonshot` (Kimi) | `MOONSHOT_API_KEY` | | `qwen` | `DASHSCOPE_API_KEY` |
+
+`<NAME>_BASE_URL` changes a provider's address. Anthropic needs no model list: it offers Claude Haiku, Sonnet and
+Opus 5.5. A setting that a model refuses (temperature, JSON mode, tools...) is left out on its own. A model without tools
+answers in the chat but cannot start a tour from it; the "Show me" button still can.
+
+A local or other OpenAI-compatible server:
+
+```sh
+KLAVOZ_COMPATIBLE_URL=http://localhost:11434/v1 KLAVOZ_MODELS=ollama/<model> npx @klavoz/server
+```
+
+`KLAVOZ_COMPATIBLE_NAME` (default `ollama`) and `KLAVOZ_COMPATIBLE_KEY` name it and give its key; for several, use
+`compatible` in the config.
+
+The chat is a guide to your app, not a general assistant: it turns down anything else. It knows the app from `app`,
+`goals` and `places`.
 
 ## In your own server
 
@@ -79,7 +112,8 @@ app.all('/klavoz/*', c => klavoz.fetch(c.req.raw))   // Hono
 // Bun and Deno: see Limits below, to pass the client's address
 ```
 
-Other providers: pass `providers: { custom: { name: provider } }` with your own `KlavozProvider`
+In code the keys go in `providers` by the same names (`{ gemini: { apiKey }, azure: { apiKey, baseUrl } }`), or use
+`providersFromEnv(process.env)`. Any other API: pass `providers: { custom: { name: provider } }` with your own `KlavozProvider`
 (`complete` and `stream`) and list its models as `name/<model>`.
 
 ## Keys

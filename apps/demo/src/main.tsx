@@ -8,7 +8,7 @@ const server = (import.meta as { env?: Record<string, string> }).env?.VITE_KLAVO
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <KlavozProvider server={server} debug userData={{ contacts: ['Ada Lovelace', 'Alan Turing'] }}>
+    <KlavozProvider server={server} debug={new URLSearchParams(window.location.search).has('debug')} userData={{ contacts: ['Ada Lovelace', 'Alan Turing'] }}>
       <App />
       <KlavozChat
         variant="floating"

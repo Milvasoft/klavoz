@@ -31,6 +31,8 @@ export interface Labels {
   showingYou: string
   /** Chat UI. */
   chatTitle: string
+  /** Shown while the chat is empty. */
+  chatIntro: string
   placeholder: string
   send: string
   stop: string

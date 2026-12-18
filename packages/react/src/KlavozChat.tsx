@@ -221,6 +221,7 @@ export function KlavozChat(props: KlavozChatProps) {
         )}
 
         <div className="klz-thread" ref={threadRef} role="log" aria-live="polite">
+          {empty && !welcome && <p className="klz-intro">{L.chatIntro}</p>}
           {welcome && <div className="klz-msg klz-msg-assistant" dangerouslySetInnerHTML={{ __html: renderMarkdown(welcome) }} />}
           {items.map(item => item.role === 'tour'
             ? <div key={item.id} className="klz-chip"><TourIcon /><span>{format(L.showingYou, { goal: item.content })}</span></div>

@@ -37,6 +37,18 @@ describe('chat through server.fetch', () => {
     expect((await s.fetch(post('/v1/chat', { messages: [{ role: 'user', content: 'hi' }], settings: { model: 'x/y' } }))).status).toBe(400)
   })
 
+  it('marks a question that a tour answered, so the next one is not taken for the old one', async () => {
+    let seen: StreamRequest | null = null
+    const provider: KlavozProvider = {
+      name: 'fake',
+      async complete() { throw new Error('unused') },
+      async *stream(request) { seen = request; yield { type: 'delta', text: 'ok' } }
+    }
+    const f = createKlavozServer({ knowledge, providers: { custom: { fake: provider } }, models: [{ id: 'fake/m', label: 'M', provider: 'fake' }], logger: silent })
+    await readEvents(await f.fetch(post('/v1/chat', { messages: [{ role: 'user', content: 'Add a contact?' }, { role: 'user', content: 'Export my data?' }] })))
+    expect((seen as unknown as StreamRequest).messages.map(m => m.role)).toEqual(['user', 'assistant', 'user'])
+  })
+
   it('caps the history, clamps settings, builds the system prompt and stops after show_me', async () => {
     let seen: StreamRequest | null = null
     const provider: KlavozProvider = {

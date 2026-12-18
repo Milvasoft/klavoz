@@ -8,7 +8,7 @@ interface Call { path: string; body: any }
 
 function fakeFetch(chatEvents: unknown[]) {
   const calls: Call[] = []
-  const json = (v: unknown) => ({ ok: true, status: 200, json: async () => v, text: async () => JSON.stringify(v) }) as unknown as Response
+  const json = (v: unknown) => ({ ok: true, status: 200, headers: new Headers(), json: async () => v, text: async () => JSON.stringify(v) }) as unknown as Response
   const fn = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const path = new URL(String(input)).pathname
     calls.push({ path, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
@@ -20,7 +20,7 @@ function fakeFetch(chatEvents: unknown[]) {
       const body = new ReadableStream<Uint8Array>({
         start(c) { for (const e of chatEvents) c.enqueue(encoder.encode(`data: ${JSON.stringify(e)}\n\n`)); c.close() }
       })
-      return { ok: true, status: 200, body, text: async () => '' } as unknown as Response
+      return { ok: true, status: 200, headers: new Headers(), body, text: async () => '' } as unknown as Response
     }
     if (path === '/v1/tour/next') return json({ target: null, text: 'Open Contacts first.', waitFor: 'none', done: false, metrics: { modelMs: 1, inputTokens: 1, outputTokens: 1, cost: null, model: 'mock/a', inventedTarget: false } })
     return json({ ok: true })
@@ -75,15 +75,15 @@ describe('KlavozChat', () => {
         <KlavozChat />
       </KlavozProvider>
     )
-    fireEvent.click(screen.getByLabelText('Open assistant'))
+    fireEvent.click(screen.getByLabelText('Open guide'))
     const input = screen.getByPlaceholderText('Ask how to do something...')
     fireEvent.change(input, { target: { value: 'how do I add a deal' } })
     await act(async () => { fireEvent.click(screen.getByLabelText('Send')) })
-    await waitFor(() => expect(screen.getByLabelText('Open assistant')).toBeTruthy())
+    await waitFor(() => expect(screen.getByLabelText('Open guide')).toBeTruthy())
     expect(fake.calls.find(c => c.path === '/v1/chat')!.body.settings).toEqual({ model: 'mock/a', temperature: 0.2 })
 
     // Settings panel lists the server's models with price.
-    fireEvent.click(screen.getByLabelText('Open assistant'))
+    fireEvent.click(screen.getByLabelText('Open guide'))
     fireEvent.click(screen.getByLabelText('Settings'))
     await waitFor(() => expect(screen.getByText('Model A · $1/$5 per 1M')).toBeTruthy())
 

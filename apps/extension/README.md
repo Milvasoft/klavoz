@@ -35,7 +35,7 @@ ANTHROPIC_API_KEY=... npx @klavoz/server --config klavoz.config.json --port 8787
 
 In the **Connect** tab:
 
-- **Server URL**: `http://localhost:8787`, your own deployment, or the Klavoz Cloud URL (same API).
+- **Server URL**: `http://localhost:8787` or your own deployment.
 - **Public key**: the server's public project key, if it has keys configured.
 - **Admin key**: only for the server stats in the Watch tab. It is kept on this device (`chrome.storage.local`), not
   synced.

@@ -1,4 +1,4 @@
-import { ProviderError, adaptivePost, num, parseJson, readSse, toolInput, trimSlash } from './types.js'
+import { ProviderError, adaptivePost, num, parseJson, readSse, thinkingFilter, toolInput, trimSlash, withoutThinking } from './types.js'
 import type { Completion, CompleteRequest, KlavozProvider, StreamChunk, StreamRequest } from './types.js'
 
 export interface OpenAIOptions {
@@ -9,6 +9,17 @@ export interface OpenAIOptions {
   baseUrl?: string
   /** OpenAI itself wants max_completion_tokens; most compatible servers want max_tokens (the default off OpenAI). */
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
+  /** Send reasoning_effort, for providers that know it. Default: only OpenAI itself. */
+  effort?: boolean
+  /** The header of the key. Default: Authorization with a bearer token. */
+  keyHeader?: string
+}
+
+/** Message content is a string, or parts of which only the text ones are the answer (Mistral's thinking models). */
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content.map(p => (p?.type === 'text' && typeof p.text === 'string' ? p.text : '')).join('')
 }
 
 /** OpenAI Chat Completions, and any server that speaks it (Ollama at http://localhost:11434/v1, vLLM, LM Studio, OpenRouter...). */
@@ -16,7 +27,9 @@ export function openaiProvider(options: OpenAIOptions = {}): KlavozProvider {
   const name = options.name ?? 'openai'
   const base = trimSlash(options.baseUrl ?? 'https://api.openai.com/v1')
   const maxField = options.maxTokensField ?? (name === 'openai' ? 'max_completion_tokens' : 'max_tokens')
-  const headers = (): Record<string, string> => options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}
+  const headers = (): Record<string, string> => !options.apiKey ? {}
+    : options.keyHeader ? { [options.keyHeader]: options.apiKey } : { authorization: `Bearer ${options.apiKey}` }
+  const effort = options.effort ?? name === 'openai'
   const url = `${base}/chat/completions`
   const post = adaptivePost(name, () => url, headers)
 
@@ -30,17 +43,17 @@ export function openaiProvider(options: OpenAIOptions = {}): KlavozProvider {
         [maxField]: request.maxTokens
       }
       if (request.temperature !== undefined) body.temperature = request.temperature
-      // Only OpenAI itself: a compatible server may ignore an unknown field or refuse it in its own words.
-      if (request.effort && name === 'openai') body.reasoning_effort = request.effort
+      // Only where it is known: a compatible server may ignore an unknown field or refuse it in its own words.
+      if (request.effort && effort) body.reasoning_effort = request.effort
       if (request.json) body.response_format = { type: 'json_object' }
       const response = await post(body, request.signal)
       const answer = await response.json() as {
-        choices?: Array<{ message?: { content?: string | null } }>
+        choices?: Array<{ message?: { content?: unknown } }>
         usage?: { prompt_tokens?: number; completion_tokens?: number }
         model?: string
       }
       return {
-        text: answer.choices?.[0]?.message?.content ?? '',
+        text: withoutThinking(textOf(answer.choices?.[0]?.message?.content)),
         inputTokens: num(answer.usage?.prompt_tokens),
         outputTokens: num(answer.usage?.completion_tokens),
         model: answer.model ?? request.model
@@ -62,6 +75,7 @@ export function openaiProvider(options: OpenAIOptions = {}): KlavozProvider {
       let inputTokens: number | null = null
       let outputTokens: number | null = null
       const calls = new Map<number, { name: string; args: string }>()
+      const visible = thinkingFilter()
       function* flush(): Generator<StreamChunk> {
         for (const [, call] of [...calls.entries()].sort((a, b) => a[0] - b[0])) {
           if (call.name) yield { type: 'tool', name: call.name, input: toolInput(call.args) }
@@ -81,7 +95,8 @@ export function openaiProvider(options: OpenAIOptions = {}): KlavozProvider {
         const choice = chunk.choices?.[0]
         if (!choice) continue
         const delta = choice.delta ?? {}
-        if (typeof delta.content === 'string' && delta.content) yield { type: 'delta', text: delta.content }
+        const text = visible(textOf(delta.content))
+        if (text) yield { type: 'delta', text }
         for (const call of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
           const index = typeof call.index === 'number' ? call.index : 0
           const entry = calls.get(index) ?? { name: '', args: '' }

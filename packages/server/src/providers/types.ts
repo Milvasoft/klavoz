@@ -141,6 +141,23 @@ export function toolInput(text: string): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
 }
 
+/** The answer without the reasoning some open models write in front of it as <think>...</think>. */
+export const withoutThinking = (text: string) => text.replace(/^\s*<think>[\s\S]*?(<\/think>\s*|$)/, '')
+
+/** The same for a stream: holds the text back while it can still be reasoning. */
+export function thinkingFilter(): (text: string) => string {
+  let held = ''
+  let passed = false
+  return text => {
+    if (passed) return text
+    held += text
+    const start = held.trimStart()
+    if (start.startsWith('<think>') ? !start.includes('</think>') : '<think>'.startsWith(start)) return ''
+    passed = true
+    return withoutThinking(held)
+  }
+}
+
 export const num = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
 
 /** Settings some models refuse, and how their error names them. */
@@ -148,8 +165,17 @@ const OPTIONAL: Array<[field: string, named: RegExp]> = [
   ['temperature', /temperature/i],
   ['output_config', /output_config|effort/i],
   ['reasoning_effort', /reasoning_effort|effort/i],
-  ['response_format', /response_format/i]
+  ['response_format', /response_format|json_object|json mode/i],
+  ['stream_options', /stream_options/i],
+  // A model without tools still answers; it just cannot start a tour from the chat.
+  ['tools', /(tools?|function calling)\b.*(not|n't|un)\s?\w*\s?support|(not|n't|un)\s?support\w*.*(tools?\b|function calling)/i]
 ]
+
+/** The two names of the answer's length limit: a model takes one of them and names it when it refuses the other. */
+const LENGTH = ['max_tokens', 'max_completion_tokens'] as const
+
+/** Some compatible servers answer 422 to a setting they do not know. */
+const refusal = (e: unknown): e is ProviderError => e instanceof ProviderError && (e.status === 400 || e.status === 422)
 
 /**
  * postJson for models that differ in what they accept: newer ones refuse temperature, older ones refuse effort. A 400 that
@@ -161,13 +187,22 @@ export function adaptivePost(provider: string, url: () => string, headers: () =>
     const model = String(body.model)
     const known = refused.get(model) ?? new Set<string>()
     const send = { ...body }
-    for (const field of known) delete send[field]
+    const swapLength = () => {
+      const from = LENGTH.find(f => f in send)
+      if (!from) return
+      send[from === LENGTH[0] ? LENGTH[1] : LENGTH[0]] = send[from]
+      delete send[from]
+    }
+    for (const field of known) if (field === 'length') swapLength(); else delete send[field]
     for (;;) {
       try { return await postJson(provider, url(), headers(), send, signal) } catch (e) {
-        if (!(e instanceof ProviderError) || e.status !== 400) throw e
-        const field = OPTIONAL.find(([f, named]) => f in send && named.test(e.message))?.[0]
-        if (!field) throw e
-        delete send[field]
+        if (!refusal(e)) throw e
+        let field = OPTIONAL.find(([f, named]) => f in send && named.test(e.message))?.[0]
+        if (field) delete send[field]
+        else if (!known.has('length') && 'messages' in send && /max_completion_tokens|max_tokens.*(not|un)\s?(support|known|recogni|expected)/i.test(e.message)) {
+          field = 'length'
+          swapLength()
+        } else throw e
         known.add(field)
         refused.set(model, known)
       }

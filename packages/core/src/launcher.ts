@@ -48,7 +48,7 @@ export function mountLauncher(deps: LauncherDeps, options: { position?: 'bottom-
   const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify(entries.slice(-40))) } catch { /* full or blocked */ } }
 
   const draw = () => {
-    list.replaceChildren(...entries.map(e => e.role === 'tour'
+    list.replaceChildren(...(entries.length ? [] : [h('p', { class: 'intro' }, L.chatIntro)]), ...entries.map(e => e.role === 'tour'
       ? h('div', { class: 'chip' }, icon('tour', 14), format(L.showingYou, { goal: e.content }))
       : h('div', { class: `msg ${e.role}${e.error ? ' error' : ''}` }, e.content || '…')))
     list.scrollTop = list.scrollHeight
@@ -129,6 +129,7 @@ const LAUNCHER_CSS = `
 .head .icon { color: #fff; }
 .title { flex: 1; }
 .list { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.intro { margin: auto 16px; text-align: center; color: #6b6f85; }
 .msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
 .msg.user { align-self: flex-end; background: var(--klz-accent); color: #fff; border-bottom-right-radius: 4px; }
 .msg.assistant { align-self: flex-start; background: #f2f3f8; border-bottom-left-radius: 4px; }

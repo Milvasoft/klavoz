@@ -1,4 +1,4 @@
-// Draws the Klavoz toolbar icons (a #3D45AA rounded square with a white K) and writes them as PNGs with raw
+// Draws the Klavoz toolbar icons (the mark on yellow: one lit spot, and the note that points at it) and writes them as PNGs with raw
 // encoding (zlib + CRC32), so no image dependency is needed. Run: node scripts/make-icons.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { deflateSync } from 'node:zlib'
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'icons')
-const ACCENT = [0x3d, 0x45, 0xaa]
+const YELLOW = [0xff, 0xc2, 0x1a]
+const INK = [0x15, 0x17, 0x1c]
 
 const CRC_TABLE = new Uint32Array(256).map((_, n) => {
   let c = n
@@ -51,25 +52,19 @@ function inRoundedSquare(x, y, r) {
   const cy = Math.min(Math.max(y, r), 1 - r)
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 }
-function distToSegment(px, py, ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
-}
-// The K: a stem and two arms (same geometry as the side panel logo).
-const STROKES = [
-  [0.345, 0.25, 0.345, 0.75],
-  [0.655, 0.25, 0.41, 0.515],
-  [0.47, 0.455, 0.685, 0.75]
-]
-function inK(x, y, half) {
-  return STROKES.some(([ax, ay, bx, by]) => distToSegment(x, y, ax, ay, bx, by) <= half)
+// The mark, in the 256 grid of docs/assets/klavoz-icon.svg. The note's top left corner is sharp.
+function inMark(x, y) {
+  const u = x * 256, v = y * 256
+  if ((u - 78.88) ** 2 + (v - 78.88) ** 2 <= 28.12 ** 2) return true
+  if (u < 107 || v < 107 || u > 204.68 || v > 204.68) return false
+  if (u <= 142.52 && v <= 142.52) return true
+  const cx = Math.min(Math.max(u, 142.52), 169.16), cy = Math.min(Math.max(v, 142.52), 169.16)
+  return (u - cx) ** 2 + (v - cy) ** 2 <= 35.52 ** 2
 }
 
 function draw(size) {
   const S = 6 // supersampling per axis
   const rgba = Buffer.alloc(size * size * 4)
-  const half = size <= 16 ? 0.085 : 0.068
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       let bg = 0, fg = 0
@@ -79,14 +74,14 @@ function draw(size) {
           const uy = (y + (sy + 0.5) / S) / size
           if (!inRoundedSquare(ux, uy, 0.22)) continue
           bg++
-          if (inK(ux, uy, half)) fg++
+          if (inMark(ux, uy)) fg++
         }
       }
       const n = S * S
       const a = bg / n
-      const white = bg ? fg / bg : 0
+      const ink = bg ? fg / bg : 0
       const i = (y * size + x) * 4
-      for (let c = 0; c < 3; c++) rgba[i + c] = Math.round(ACCENT[c] * (1 - white) + 255 * white)
+      for (let c = 0; c < 3; c++) rgba[i + c] = Math.round(YELLOW[c] * (1 - ink) + INK[c] * ink)
       rgba[i + 3] = Math.round(a * 255)
     }
   }

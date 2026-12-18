@@ -35,13 +35,28 @@ export class Api {
       signal
     })
     if (!response.ok) throw new Error(await errorText(response))
+    if (isPage(response.headers.get('content-type'))) throw new Error(notKlavoz(response))
     return response
   }
 }
 
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(await errorText(response))
-  return (await response.json()) as T
+  const text = await response.text()
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new Error(notKlavoz(response))
+  }
+}
+
+const isPage = (type: string | null) => !!type && type.includes('text/html')
+
+/** Another app on that address often answers every path with its own page and a 200. */
+function notKlavoz(response: Response): string {
+  let where = ''
+  try { where = ` at ${new URL(response.url).origin}` } catch { /* no address */ }
+  return `There is no Klavoz server${where}: the answer is ${isPage(response.headers.get('content-type')) ? 'a web page' : 'not JSON'}. Check the server address.`
 }
 
 /** The server's error message ({ error } or { message }), else the status. */
@@ -53,7 +68,7 @@ async function errorText(response: Response): Promise<string> {
     const message = typeof body.error === 'string' ? body.error : typeof body.message === 'string' ? body.message : ''
     if (message) return message
   } catch { /* not JSON */ }
-  return text.trim().slice(0, 200) || `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`
+  return (/^\s*</.test(text) ? '' : text.trim().slice(0, 200)) || `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`
 }
 
 /**

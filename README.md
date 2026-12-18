@@ -1,4 +1,9 @@
-# Klavoz
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/klavoz-logo-dark.svg">
+    <img src="docs/assets/klavoz-logo.svg" alt="Klavoz" height="72">
+  </picture>
+</h1>
 
 **Ask how, and Klavoz shows you, step by step, on your own screen.**
 
@@ -14,8 +19,11 @@ again. Nobody writes or maintains tours, and the steps use the user's own data (
   agent works.
 - **Fits any chat:** a ready chat component with model settings, a `show_me` tool for your own LLM, or a single
   "Show me" button next to your chat.
-- **Your models:** Anthropic, OpenAI, any OpenAI-compatible server (Ollama, vLLM, LM Studio), or a mock for development.
-- **Self-host or cloud:** one Node server (`npx @klavoz/server` or Docker). Klavoz Cloud speaks the same API.
+- **Any model:** Anthropic, OpenAI, Gemini, Azure OpenAI, Amazon Bedrock, Mistral, Groq, DeepSeek, xAI, OpenRouter and
+  [more](packages/server#models-and-providers) with just a key, any other OpenAI-compatible server, local models
+  (Ollama, LM Studio, vLLM), or a mock for development.
+- **A guide, not a chatbot:** the built-in chat only helps with your app and turns everything else away.
+- **Self-hosted:** one Node server (`npx @klavoz/server` or Docker). A hosted version is planned.
 - **Fast and small:** measured with a small model at ~1.7 s per step, about 2,500 input and 215 output tokens per step, 12 to 13 steps per tour.
 
 ## Packages
@@ -33,7 +41,7 @@ again. Nobody writes or maintains tours, and the steps use the user's own data (
 ## Quick start
 
 ```bash
-# 1. The server (mock model; set ANTHROPIC_API_KEY or OPENAI_API_KEY for a real one)
+# 1. The server (mock model; for a real one: ANTHROPIC_API_KEY=..., or another provider's key and KLAVOZ_MODELS)
 KLAVOZ_MOCK=1 npx @klavoz/server --port 8787
 ```
 

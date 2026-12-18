@@ -91,6 +91,7 @@ const CSS = `
   border: 1px solid color-mix(in srgb, var(--klz-accent) 25%, transparent);
 }
 .klz-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.klz-intro { margin: auto 12px; text-align: center; opacity: .7; }
 .klz-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .klz-suggestion {
   padding: 6px 12px; border: 1px solid var(--klz-border); border-radius: 999px; background: var(--klz-bg);

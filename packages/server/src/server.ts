@@ -1,5 +1,5 @@
 import { chatInstructions, cut, parseStep, showMeTool, tourInput, tourInstructions } from '@klavoz/protocol'
-import type { AppKnowledge, ChatEvent, ModelOption, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
+import type { AppKnowledge, ChatEvent, ChatMessage, ModelOption, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
 import { RateLimiter, forwardedIp } from './limits.js'
 import type { LimitOptions } from './limits.js'
 import { buildModels, buildProviders, costOf, resolveModel } from './models.js'
@@ -62,6 +62,14 @@ export interface KlavozServer {
 const STEP_MAX_TOKENS = 2000
 const CHAT_MAX_TOKENS = 4096
 const STEP_TIMEOUT_MS = 60_000
+
+/**
+ * A question that a tour answered leaves no text in the chat, so the next question follows it directly. Without a turn in
+ * between, the model takes both as open and shows the first one again.
+ */
+function answered(messages: ChatMessage[]): ChatMessage[] {
+  return messages.flatMap((m, i) => (m.role === 'user' && messages[i + 1]?.role === 'user' ? [m, { role: 'assistant' as const, content: 'OK, that is done.' }] : [m]))
+}
 
 export function createKlavozServer(options: KlavozServerOptions = {}): KlavozServer {
   const logger: KlavozLogger = options.logger ?? { info: m => console.log(m), warn: m => console.warn(m) }
@@ -289,7 +297,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
           let tool = false
           try {
             for await (const chunk of provider.stream({
-              model, system, messages: body.messages, tools: allowTours ? [showMeTool] : undefined,
+              model, system, messages: answered(body.messages), tools: allowTours ? [showMeTool] : undefined,
               temperature: body.settings?.temperature, maxTokens: body.settings?.maxTokens ?? CHAT_MAX_TOKENS, signal: abort.signal
             })) {
               if (closed) break

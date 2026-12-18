@@ -1,4 +1,6 @@
 import type { ServerConfig, TourMode, TourStats } from '@klavoz/protocol'
+import './select.js'
+import type { KlzSelect } from './select.js'
 import { buildGoalHint, configSnippet, exportJson, hintFromSteps, suggestGoalId, tagsSnippet } from '../lib/goals.js'
 import { liveTourOf } from '../lib/replay.js'
 import { tourTotals } from '../lib/log.js'
@@ -186,8 +188,8 @@ function fillSettings(): void {
   const s = state.settings
   $<HTMLInputElement>('server').value = s.server
   $<HTMLInputElement>('key').value = s.key
-  $<HTMLSelectElement>('mode').value = s.mode
-  $<HTMLSelectElement>('try-mode').value = s.mode
+  $<KlzSelect>('mode').value = s.mode
+  $<KlzSelect>('try-mode').value = s.mode
   $<HTMLInputElement>('locale').value = s.locale
   $<HTMLInputElement>('debug').checked = s.debug
 }
@@ -196,7 +198,7 @@ function readSettings(): Settings {
   return {
     server: normalizeServer($<HTMLInputElement>('server').value) || DEFAULT_SETTINGS.server,
     key: $<HTMLInputElement>('key').value.trim(),
-    mode: $<HTMLSelectElement>('mode').value as TourMode,
+    mode: $<KlzSelect>('mode').value as TourMode,
     locale: $<HTMLInputElement>('locale').value.trim(),
     debug: $<HTMLInputElement>('debug').checked
   }
@@ -210,21 +212,19 @@ async function loadConfig(): Promise<ServerConfig> {
   const s = state.settings
   const res = await fetch(`${normalizeServer(s.server)}/v1/config`, { headers: headers(s.key) })
   if (!res.ok) throw new Error(`GET /v1/config: ${res.status} ${res.statusText}`)
-  const config = (await res.json()) as ServerConfig
+  const config = await res.json().catch(() => null) as ServerConfig | null
+  if (!config?.models || !config.features) throw new Error('something else answers there, not a Klavoz server. Check the address and the port.')
   state.config = config
   renderModels()
   return config
 }
 
 function renderModels(): void {
-  const select = $<HTMLSelectElement>('model')
-  const current = select.value
-  select.replaceChildren(h('option', { value: '' }, state.config ? `Server default (${state.config.tourModel || state.config.defaultModel})` : 'Server default'))
-  for (const m of state.config?.models ?? []) {
-    const price = m.price ? ` · $${m.price.input}/$${m.price.output}` : ''
-    select.append(h('option', { value: m.id }, `${m.label}${price}`))
-  }
-  select.value = current
+  const c = state.config
+  $<KlzSelect>('model').setOptions([
+    { value: '', label: 'Server default', note: c ? c.tourModel || c.defaultModel : undefined },
+    ...(c?.models ?? []).map(m => ({ value: m.id, label: m.label, note: m.price ? `$${m.price.input} in, $${m.price.output} out per million tokens` : undefined }))
+  ])
 }
 
 /** Asks Chrome for the server origin so the side panel and the background can call it without CORS. Must run in the click. */
@@ -318,7 +318,7 @@ $('start').addEventListener('click', () => {
   }
   showResult('try-result', '')
   $('try-live').replaceChildren(h('p', { class: 'hint' }, 'Reading the screen...'))
-  tab({ cmd: 'startTour', goal, model: $<HTMLSelectElement>('model').value || undefined })
+  tab({ cmd: 'startTour', goal, model: $<KlzSelect>('model').value || undefined })
     .then(() => { void refreshStatus() }, err => showResult('try-result', errorText(err), 'err'))
 })
 
@@ -326,10 +326,10 @@ $('stop').addEventListener('click', () => {
   tab({ cmd: 'stopTour' }).catch(err => showResult('try-result', errorText(err), 'err'))
 })
 
-$<HTMLSelectElement>('try-mode').addEventListener('change', e => {
-  const mode = (e.target as HTMLSelectElement).value as TourMode
+$<KlzSelect>('try-mode').addEventListener('change', e => {
+  const mode = (e.target as KlzSelect).value as TourMode
   state.settings = { ...state.settings, mode }
-  $<HTMLSelectElement>('mode').value = mode
+  $<KlzSelect>('mode').value = mode
   // Saving the setting recreates the instance on the page with the new mode when no tour runs.
   void saveSettings(state.settings)
   tab({ cmd: 'setMode', mode }).catch(() => { /* not enabled */ })
@@ -640,7 +640,7 @@ function renderPlay(): void {
       h('div', { class: 'sub-text', title: g.question }, g.question || hintFromSteps(g.steps)),
       h('div', { class: 'count' }, `${g.steps.length} recorded step(s)`)),
     h('button', { class: 'small primary', disabled: !g.steps.length, onclick: () => runFromWatch({ cmd: 'play', goalId: g.id }) }, 'Play'),
-    h('button', { class: 'small', onclick: () => runFromWatch({ cmd: 'startTour', ...liveTourOf(g), model: $<HTMLSelectElement>('model').value || undefined }) }, 'AI tour'))))
+    h('button', { class: 'small', onclick: () => runFromWatch({ cmd: 'startTour', ...liveTourOf(g), model: $<KlzSelect>('model').value || undefined }) }, 'AI tour'))))
 }
 
 function badge(log: TourLog): HTMLElement {

@@ -32,7 +32,7 @@ Later (not in 0.1): Klavoz Cloud (multi-tenant hosted server with project keys, 
 3. **Own chat, no tool calling:** put `<ShowMeButton goal={lastUserMessage} />` (or `klavoz.mountShowMe(el, getGoal)`)
    next to its send button.
 
-## The server API (Klavoz Cloud speaks the same)
+## The server API
 
 All JSON. Auth: `Authorization: Bearer <public project key>` when the server has keys configured (a public key only
 allows tour and chat calls; it is fine in a browser, like a Stripe publishable key; limit by origin).
@@ -88,4 +88,4 @@ Every tour: outcome and goal reached. `GET /v1/tour/stats` per mode. The extensi
 ## Repository rules
 
 - pnpm workspaces, TypeScript strict, tsup builds (ESM + types), vitest tests, Vite for apps.
-- Commits without any AI attribution. Apache-2.0.
+- Apache-2.0.

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { showMeTool } from '@klavoz/protocol'
-import { anthropicProvider, openaiProvider } from '../src/index.js'
+import { anthropicProvider, createKlavozServer, openaiProvider, providersFromEnv } from '../src/index.js'
 import type { StreamChunk } from '../src/index.js'
-import { sseResponse } from './helpers.js'
+import { post, silent, sseResponse, tourRequest } from './helpers.js'
 
 async function collect(it: AsyncIterable<StreamChunk>): Promise<StreamChunk[]> {
   const out: StreamChunk[] = []
@@ -153,5 +153,53 @@ describe('settings a model refuses', () => {
   it('a refusal in the chat is an error, not an empty answer', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => sseResponse([ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal' }, usage: { output_tokens: 1 } })])))
     await expect(collect(anthropicProvider({ apiKey: 'k' }).stream({ model: 'm', system: '', messages: [{ role: 'user', content: 'x' }] }))).rejects.toThrow(/declined/)
+  })
+})
+
+describe('providers by name', () => {
+  const answer = () => vi.fn(async (_u: string, _i: RequestInit) => Response.json({ choices: [{ message: { content: '{"text":"Open it","target":null}' } }] }))
+  const step = (model: string, env: Record<string, string>) => {
+    const server = createKlavozServer({ providers: providersFromEnv(env), models: [{ id: model, label: 'M', provider: '' }], logger: silent })
+    return server.fetch(post('/v1/tour/next', tourRequest()))
+  }
+
+  it.each([
+    ['gemini/g', { GEMINI_API_KEY: 'k' }, 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', 'authorization', 'Bearer k'],
+    ['groq/openai/gpt-oss-20b', { GROQ_API_KEY: 'k' }, 'https://api.groq.com/openai/v1/chat/completions', 'authorization', 'Bearer k'],
+    ['azure/my-deployment', { AZURE_OPENAI_API_KEY: 'k', AZURE_OPENAI_ENDPOINT: 'https://me.openai.azure.com/' }, 'https://me.openai.azure.com/openai/v1/chat/completions', 'api-key', 'k'],
+    ['bedrock/m', { AWS_BEARER_TOKEN_BEDROCK: 'k', AWS_REGION: 'eu-west-1' }, 'https://bedrock-mantle.eu-west-1.api.aws/v1/chat/completions', 'authorization', 'Bearer k'],
+    ['ollama/llama', { KLAVOZ_COMPATIBLE_URL: 'http://localhost:11434/v1' }, 'http://localhost:11434/v1/chat/completions', 'authorization', undefined]
+  ])('%s', async (model, env, url, header, value) => {
+    const fetch = answer()
+    vi.stubGlobal('fetch', fetch)
+    expect((await step(model, env as Record<string, string>)).status).toBe(200)
+    const [sentTo, init] = fetch.mock.calls[0]
+    expect(sentTo).toBe(url)
+    expect((init.headers as Record<string, string>)[header]).toBe(value)
+    expect(JSON.parse(init.body as string).model).toBe(model.slice(model.indexOf('/') + 1))
+  })
+
+  it('renames the length limit and drops tools where a model refuses them', async () => {
+    const fetch = vi.fn(async (_u: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string)
+      if ('max_tokens' in body) return new Response("Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead.", { status: 400 })
+      if ('tools' in body) return new Response('this model does not support tools', { status: 400 })
+      return sseResponse(['data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'])
+    })
+    vi.stubGlobal('fetch', fetch)
+    const p = openaiProvider({ name: 'x', baseUrl: 'http://x/v1' })
+    const ask = { model: 'm', system: '', messages: [{ role: 'user' as const, content: 'x' }], tools: [showMeTool], maxTokens: 9 }
+    expect((await collect(p.stream(ask)))[0]).toEqual({ type: 'delta', text: 'hi' })
+    expect(fetch).toHaveBeenCalledTimes(3)
+    await collect(p.stream(ask))
+    expect(fetch).toHaveBeenCalledTimes(4)
+    expect(JSON.parse(fetch.mock.calls[3][1].body as string)).toMatchObject({ max_completion_tokens: 9 })
+  })
+
+  it('keeps the reasoning of an open model out of the answer', async () => {
+    const parts = ['<th', 'ink>plan', '</think>\n\nHel', 'lo']
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse(parts.map(content => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`))))
+    const chunks = await collect(openaiProvider({ name: 'x', baseUrl: 'http://x/v1' }).stream({ model: 'm', system: '', messages: [{ role: 'user', content: 'x' }] }))
+    expect(chunks.map(c => (c.type === 'delta' ? c.text : '')).join('')).toBe('Hello')
   })
 })
