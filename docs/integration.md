@@ -182,5 +182,9 @@ klavoz.on('tour:end', e => analytics.track('tour', e))
 
 - Field values never leave the browser; the model sees "(filled)" or "(empty)".
 - E-mail addresses, long numbers, ids and tokens in labels are masked before sending.
+- Other text on the screen is sent as it is: the labels of buttons and links, headings, messages and dialog texts. If
+  they show names of people or companies, the model sees them. Keep such parts out with the `ignore` selector, or use a
+  local model.
+- The user's question, the chat messages and the `userData` you pass are sent without masking.
 - Klavoz's own UI and anything matching the `ignore` selector are never read.
 - The model only points; it never clicks or types for the user.
