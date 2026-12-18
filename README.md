@@ -26,7 +26,8 @@ One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haik
 ## Why
 
 - **Live, not scripted:** one step at a time from the real screen. If the user wanders off, the tour follows them.
-- **Safe by design:** field values never leave the browser (only filled or empty), personal data in labels is masked,
+- **Safe by design:** field values never leave the browser (only filled or empty); e-mails, long numbers, ids and
+  tokens in labels are masked (names shown in buttons or headings are not: leave those areas out with `ignore`);
   the model can only point at elements that are on the screen, and it never clicks for the user.
 - **Finds what is not on the screen:** a small map next to your code tells it what is on other pages, in tabs and menus.
 - **Made for AI-written code:** an [agent skill](skills/klavoz) tags new UI and keeps the map current while your coding
@@ -38,7 +39,7 @@ One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haik
   (Ollama, LM Studio, vLLM), or a mock for development.
 - **A guide, not a chatbot:** the built-in chat only helps with your app and turns everything else away.
 - **Self-hosted:** one Node server (`npx @klavoz/server` or Docker). A hosted version is planned.
-- **Fast and small:** measured with a small model at ~1.7 s per step, about 2,500 input and 215 output tokens per step, 12 to 13 steps per tour.
+- **Fast and small:** about 1-2 seconds of model time per step with Claude Haiku 5.5, measured with simulated users.
 
 ## Packages
 
