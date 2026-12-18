@@ -87,9 +87,10 @@ tokens, cost, model and whether the target was invented; and the tour's end outc
 
 ## Privacy
 
-When a tour runs, the page sends the Klavoz server the labels and roles of the visible controls, the route, the page
-title and the goal. Field values never leave the browser (only "filled" or "empty"); e-mails, long numbers, ids and
-tokens in labels are masked by the core. Klavoz's own UI is never read. Tags and recorded goals stay in
+When a tour runs, the extension sends your Klavoz server the labels and roles of the visible controls, headings, messages
+and dialog texts, the route, the page title and the goal ([privacy policy](../../docs/extension-privacy.md)). Field values
+never leave the browser (only "filled" or "empty"); e-mails, long numbers, ids and tokens are masked by the core, names
+are not. Klavoz's own UI is never read. Tags and recorded goals stay in
 `chrome.storage.local` until you export them. The extension only runs on sites you enable, and requests to the Klavoz
 server are only proxied to the server URL you configured.
 

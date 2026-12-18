@@ -59,10 +59,12 @@
 
       <details class="card muted">
         <summary>What leaves the browser</summary>
-        <p>When a tour runs, the page sends the Klavoz server the labels and roles of the visible controls, the route and
-          the page title, and the goal you typed. Field values never leave the browser (only "filled" or "empty");
-          e-mails, long numbers, ids and tokens in labels are masked. Tags and recorded goals stay in this browser until
-          you export them. Klavoz only points; it never clicks or types for anyone.</p>
+        <p>When a tour runs, the extension sends the server you set above the labels and roles of the visible controls,
+          headings, messages and dialog texts, the route, the page title and the goal you typed; the chat sends what is
+          typed in it. The server passes them to the AI model it is set up with. Field values are not read (only "filled"
+          or "empty"); e-mails, long numbers, ids and tokens on the page are masked, names are not. Tags and recorded
+          goals stay in this browser until you export them, but an AI tour sends that goal's recorded hint. Klavoz only points; it never clicks or types for
+          anyone. <a href="https://github.com/Milvasoft/klavoz/blob/master/docs/extension-privacy.md" target="_blank" rel="noreferrer">Privacy policy</a></p>
       </details>
     </section>
 
