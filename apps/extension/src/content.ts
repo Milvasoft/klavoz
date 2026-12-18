@@ -8,6 +8,7 @@ import { type KlavozInstance, klavozGlobal } from './content/klavoz-api.js'
 import { createExtensionFetch } from './content/net.js'
 import { Picker, type PickMode } from './content/picker.js'
 import { buildSelector, labelFor, roleFor } from './lib/selector.js'
+import { findRecorded, isTyped, isVisible, stepText } from './lib/replay.js'
 import { APPLIED_ATTR, TagApplier } from './lib/tags.js'
 import { isSettingsChange, loadSettings, loadSite, normalizeServer, siteKey } from './shared/storage.js'
 import type { BackgroundMessage, ContentMessage, ExtEvent, Reply, Settings, TabCommand, TabState, TabStatus } from './shared/types.js'
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
   let createError: string | undefined
   let tourActive = false
   let launcherWanted = false
+  let playing = false
 
   const tagger = new TagApplier(document)
   tagger.start()
@@ -87,6 +89,7 @@ async function main(): Promise<void> {
         mode: settings.mode,
         locale: settings.locale || undefined,
         debug: settings.debug,
+        labels: settings.locale.toLowerCase().startsWith('tr') ? K.labelsTr : undefined,
         ignore: '[data-klavoz-ext]',
         fetch: net.fetch
       })
@@ -104,11 +107,16 @@ async function main(): Promise<void> {
           elements: typeof e.elements === 'number' ? e.elements : Array.isArray(e.elements) ? (e.elements as unknown[]).length : 0,
           mode: e.mode,
           step: { target: e.step.target, text: e.step.text, waitFor: e.step.waitFor, done: e.step.done, metrics: e.step.metrics },
-          targetLabel: net.tap.labelOf(e.tourId, e.step.target),
+          targetLabel: e.mode === 'recorded' ? e.step.target : net.tap.labelOf(e.tourId, e.step.target),
+          previous: e.previous ?? null,
           at: Date.now()
         })),
         k.on('tour:end', e => {
           tourActive = false
+          if (playing) {
+            playing = false
+            emit({ kind: 'play:end' })
+          }
           emit({ kind: 'tour:end', tourId: e.tourId, outcome: e.outcome, goalReached: e.goalReached, steps: e.steps, at: Date.now() })
         }),
         k.on('tour:error', e => emit({ kind: 'tour:error', tourId: e.tourId, message: e.message }))
@@ -118,6 +126,29 @@ async function main(): Promise<void> {
       createError = err instanceof Error ? err.message : String(err)
       instance = null
     }
+  }
+
+  async function play(goalId: string, from: number): Promise<void> {
+    if (!instance) createInstance()
+    if (!instance) throw new Error(createError ?? 'Klavoz is not running on this page.')
+    const goal = (await loadSite(origin)).goals.find(g => g.id === goalId)
+    if (!goal?.steps.length) throw new Error('This goal has no recorded steps to play.')
+    picker.stop(false)
+    // Ends a running tour first, so its end is not taken for the end of this one.
+    instance.stopTour()
+    playing = true
+    emit({ kind: 'play:progress', goalId, index: from })
+    void instance.playSteps({
+      title: goal.question || goal.id,
+      from,
+      steps: goal.steps.map(s => ({
+        text: stepText(s, settings.locale),
+        waitFor: isTyped(s) ? 'input' : 'click',
+        label: s.label,
+        find: () => findRecorded(s, isVisible)
+      })),
+      onProgress: index => emit({ kind: 'play:progress', goalId, index })
+    })
   }
 
   function onPick(el: Element, mode: PickMode): void {
@@ -154,9 +185,12 @@ async function main(): Promise<void> {
         if (!instance) createInstance()
         if (!instance) throw new Error(createError ?? 'Klavoz is not running on this page.')
         picker.stop(false)
-        void instance.startTour({ goal: c.goal, model: c.model || undefined }).catch((err: unknown) => {
+        void instance.startTour({ goal: c.goal, model: c.model || undefined, hint: c.hint }).catch((err: unknown) => {
           emit({ kind: 'tour:error', tourId: '', message: err instanceof Error ? err.message : String(err) })
         })
+        return status()
+      case 'play':
+        await play(c.goalId, 0)
         return status()
       case 'stopTour':
         instance?.stopTour()
@@ -225,4 +259,11 @@ async function main(): Promise<void> {
   createInstance()
   setUp()
   emit({ kind: 'ready', url: location.href, klavoz: !!instance, error: createError })
+  if (state?.ok && state.data?.playing) {
+    const { goalId, index } = state.data.playing
+    await play(goalId, index).catch((err: unknown) => {
+      emit({ kind: 'play:end' })
+      emit({ kind: 'tour:error', tourId: '', message: err instanceof Error ? err.message : String(err) })
+    })
+  }
 }

@@ -27,3 +27,6 @@ th { font-size: 12px; text-transform: uppercase; color: #6b7090; letter-spacing:
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .toast { background: #e7f6ec; color: #1e6b3a; border: 1px solid #b9e3c7; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
 .row { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #e3e5ee; margin-bottom: 16px; }
+.tabs [role=tab] { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; }
+.tabs [aria-selected=true] { border-bottom-color: #3d45aa; font-weight: 600; }

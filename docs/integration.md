@@ -57,6 +57,35 @@ createKlavozServer({
 A paragraph about how the app works and a hint per common goal is all it needs. The Chrome extension's recorder can
 write the goals for you by clicking through the app.
 
+### The map: what is not on the screen
+
+A tour reads the screen the user is on. To lead them to something on another page, in a closed tab or in a menu, give
+Klavoz the app's map, `klavoz.map.json`, kept next to the code:
+
+```json
+{
+  "places": [
+    { "tour": "nav-settings", "label": "Settings" },
+    { "tour": "settings-tab-data", "label": "Data", "route": "/settings", "open": ["nav-settings"] },
+    { "tour": "settings-export", "label": "Export data", "route": "/settings", "open": ["nav-settings", "settings-tab-data"],
+      "does": "Download or back up all contacts and deals as a file", "needs": "admin role" }
+  ]
+}
+```
+
+`tour` is the control's `data-tour`, `open` the tags to use, in order, until it shows, and `does` the words a user
+would ask with. Point the config at it with `"places": "./klavoz.map.json"` next to `app`, or pass
+`knowledge: { app, goals, places }`. The chat uses it too. Up to 150 places go to the model whole; from a bigger map,
+those that fit the goal. `npx @klavoz/server check --map klavoz.map.json --src src` fails when the map and the code no
+longer agree, so it can run in CI.
+
+### Let your coding agent keep it up to date
+
+[`skills/klavoz`](../skills/klavoz) is an agent skill: with it, Claude Code and other agents that read `SKILL.md`
+files tag new UI, keep the map current and report requirements while they write your code. Copy the folder into your
+project as `.claude/skills/klavoz` (or into `~/.claude/skills/` for all your projects), then ask "add Klavoz to this
+app", or just keep building.
+
 ## 3. Pick how users ask
 
 ### a) You have no AI chat
@@ -98,8 +127,14 @@ klavoz.mountShowMe(document.querySelector('#chat-actions'), () => input.value)
 
 ## 4. Help it be right
 
-- **Tags.** `data-tour="contact-new"` on important controls. In `auto` mode, Klavoz reads only tagged elements when a
-  page has any, and every visible control when it has none. Tagged pages are faster, cheaper and far more reliable.
+- **Tags.** `data-tour="contact-new"` on important controls. In `auto` mode, Klavoz lists tagged elements first
+  and then the other visible controls, so a page that is tagged only in part still works. `tagged` mode reads nothing
+  but tags: cheaper, for apps whose important controls all have one.
+- **Messages.** Errors and notices are read from `role="alert"`, `role="status"` and elements whose class names a
+  toast, snackbar or error. Mark dialogs with `aria-modal="true"` and toggles with `aria-pressed`: Klavoz also finds a
+  dialog by the shade behind it and a toggle by a class such as `selected`, but the marks are certain.
+- **A known path.** `startTour({ goal, hint: 'Deals → New deal → Save' })` passes a path you know, such as a goal
+  recorded with the extension. `playSteps` shows fixed steps in order, without a model.
 - **Scopes.** `data-tour-scope="contact-form"` on a form lists all its fields without tagging each one.
 - **State.** `<span data-tour-state="unsaved">Unsaved changes</span>` tells the model facts it cannot see.
 - **Requirements.** Tell Klavoz what still blocks the goal, from your own validation, and the tour will never point at

@@ -103,6 +103,7 @@ export function tourNextRequest(body: unknown): TourNextRequest {
   if (typeof body.model === 'string' && body.model) request.model = body.model.slice(0, 200)
   if (typeof body.screenMs === 'number' && Number.isFinite(body.screenMs)) request.screenMs = Math.max(0, body.screenMs)
   if (typeof body.locale === 'string' && body.locale) request.locale = body.locale.slice(0, 20)
+  if (typeof body.hint === 'string' && body.hint.trim()) request.hint = body.hint.slice(0, 1000)
   return request
 }
 

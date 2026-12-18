@@ -46,13 +46,13 @@ export function App() {
         <p className="hint">This is a demo app. Open the help bubble at the bottom right and ask how to do something.</p>
       </aside>
       <main>
-        {toast && <div role="alert" className="toast" data-tour-state={toast.startsWith('Contact') ? 'contact-saved' : 'deal-saved'}>{toast}</div>}
+        {toast && <div role="alert" className="toast" data-tour-state={toast.startsWith('Contact') ? 'contact-saved' : toast.startsWith('Deal') ? 'deal-saved' : 'export-ready'}>{toast}</div>}
         {path === '/' && <Dashboard contacts={contacts.length} deals={deals} />}
         {path === '/contacts' && <Contacts contacts={contacts} go={go} />}
         {path === '/contacts/new' && <ContactForm onSave={c => { setContacts(list => [...list, { ...c, id: Date.now() }]); flash(`Contact saved: ${c.name}`); go('/contacts') }} onCancel={() => go('/contacts')} />}
         {path === '/deals' && <Deals deals={deals} contacts={contacts} go={go} />}
         {path === '/deals/new' && <DealForm contacts={contacts} onSave={d => { setDeals(list => [...list, { ...d, id: Date.now() }]); flash(`Deal saved: ${d.title}`); go('/deals') }} onCancel={() => go('/deals')} />}
-        {path === '/settings' && <Settings />}
+        {path === '/settings' && <Settings contacts={contacts} deals={deals} onExport={() => flash('Export ready: acme-crm.csv')} />}
       </main>
     </div>
   )
@@ -164,13 +164,30 @@ function DealForm({ contacts, onSave, onCancel }: { contacts: Contact[]; onSave:
   )
 }
 
-function Settings() {
+/** Export is behind a tab of another page: a tour finds it through klavoz.map.json, not on the screen. */
+function Settings({ contacts, deals, onExport }: { contacts: Contact[]; deals: Deal[]; onExport: () => void }) {
+  const { klavoz } = useKlavoz()
+  const [tab, setTab] = useState<'general' | 'data'>('general')
+  const download = () => {
+    // A quote in front keeps a spreadsheet from running a cell as a formula.
+    const cell = (v: string | number) => `"${String(v).replace(/^(?=[=+\-@])/, "'").replace(/"/g, '""')}"`
+    const rows = [['type', 'name', 'detail'], ...contacts.map(c => ['contact', c.name, c.company]), ...deals.map(d => ['deal', d.title, d.amount])]
+    const url = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }))
+    Object.assign(document.createElement('a'), { href: url, download: 'acme-crm.csv' }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    onExport()
+    klavoz.goalReached()
+  }
   return (
     <section>
       <h1>Settings</h1>
-      <p>This page has no tags on purpose: Klavoz reads it in untagged mode.</p>
-      <label className="row"><input type="checkbox" /> E-mail me a weekly summary</label>
-      <button>Export data</button>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'general'} data-tour="settings-tab-general" onClick={() => setTab('general')}>General</button>
+        <button role="tab" aria-selected={tab === 'data'} data-tour="settings-tab-data" onClick={() => setTab('data')}>Data</button>
+      </div>
+      {tab === 'general'
+        ? <label className="row"><input type="checkbox" data-tour="settings-summary" /> E-mail me a weekly summary</label>
+        : <button data-tour="settings-export" onClick={download}>Export data</button>}
     </section>
   )
 }

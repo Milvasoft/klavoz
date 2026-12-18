@@ -75,6 +75,11 @@ the page exactly as it would with the SDK. **Show the chat launcher** mounts the
 
 ### Watch
 
+**Recorded goals** lists what you saved in the Record tab. **Play** shows your recorded steps on the page in order,
+without AI and without the server: it opens the page where the recording starts, follows you when you do a later step,
+says so when a step is no longer on the page, and goes on after a full page load. **AI tour** asks the goal's sample
+question and gives the model your recording as a hint. Klavoz only points in both; you do the clicks.
+
 Every tour on the tab is logged (kept for the browser session): each step's number, text, target label and id,
 `waitFor`, outcome (what the user did, known when the next step is asked), screen ms, model ms, element count,
 tokens, cost, model and whether the target was invented; and the tour's end outcome and totals. **Server stats** calls

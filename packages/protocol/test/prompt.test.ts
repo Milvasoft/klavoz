@@ -57,3 +57,13 @@ describe('maskPersonal', () => {
     expect(maskPersonal('key sk_live_1234567890123456789012345678abcd')).toBe('key [token]')
   })
 })
+
+describe('answers that are not clean JSON', () => {
+  const ids = new Set(['e7'])
+  it('reads the step after a sentence with braces, and with bare quotes in the text', () => {
+    expect(parseStep('Use `{"lastId": 10}`. {"target":"e7","text":"Write \\"a\\".","waitFor":"input","done":false}', ids)).toMatchObject({ target: 'e7', text: 'Write "a".', waitFor: 'input' })
+    expect(parseStep('{"target":"e7","text":"Takvimi "Create Calendar" ile kaydedin.","waitFor":"click","done":false}', ids)).toMatchObject({ target: 'e7', text: 'Takvimi "Create Calendar" ile kaydedin.', done: false })
+    expect(parseStep('{"target":null,"text":"Say "hi".","waitFor":"none","done":true}', ids)).toMatchObject({ target: null, done: true })
+    expect(parseStep('no {json} here', ids)).toBeNull()
+  })
+})

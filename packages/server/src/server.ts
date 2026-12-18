@@ -182,7 +182,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     const data = mergeUserData(await serverUserData(request), body.userData)
     const withData = { ...body, ...(data ? { userData: data } : {}) }
     const ids = new Set(body.screen.elements.map(e => e.id))
-    const system = tourInstructions(knowledge)
+    const system = tourInstructions(knowledge, body.goal)
     const prompt = tourInput(withData, knowledge)
     const call = () => provider.complete({
       model, system, prompt, maxTokens: STEP_MAX_TOKENS, temperature: 0, effort: 'low', json: true,
@@ -259,7 +259,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     const allowTours = body.allowTours ?? true
     const data = mergeUserData(await serverUserData(request), body.userData)
 
-    const parts = [chatInstructions(knowledge, allowTours)]
+    const parts = [chatInstructions(knowledge, allowTours, body.messages.at(-1)?.content)]
     if (body.page && (body.page.route || body.page.title)) {
       parts.push(`<page route="${cut(body.page.route, 200).replace(/"/g, "'")}" title="${cut(body.page.title, 120).replace(/"/g, "'")}" />` +
         '\nThe user is on this page now.')

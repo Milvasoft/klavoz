@@ -16,6 +16,10 @@ export const OWN_UI = '[data-klavoz-ui]'
 // Only modal dialogs block the page; a side panel with role=dialog does not.
 const DIALOGS = '[aria-modal=true], [role=alertdialog], dialog[open]'
 const MAIN = 'main, [role=main]'
+// Icon fonts write the icon's name as text ("add", "delete"): it is not part of a label.
+const DECORATION = '[aria-hidden=true], svg, style, script, template, [class*=material-symbols], [class*=material-icons]'
+// What the page tells the user: alerts, passing messages and the errors of a form, with or without ARIA marks.
+const MESSAGES = ['[role=alert]', '[role=status]', ...['toast', 'Toast', 'snackbar', 'Snackbar', 'error', 'Error', 'invalid', 'Invalid'].map(c => `[class*=${c}]`)].join(', ')
 const NAV_LINKS = 'nav a[href], [role=navigation] a[href]'
 /** Untagged mode lists fewer elements: every control of a page would drown the model. */
 export const MAX_UNTAGGED = 60
@@ -84,20 +88,31 @@ const roleOf = (el: Element): string => {
 
 const cssEscape = (v: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : v.replace(/["\\]/g, '\\$&'))
 
-const textOf = (el: Element) => (el as HTMLElement).innerText ?? el.textContent ?? ''
+/** The text a person reads: without icon names, with a space between the pieces. */
+const textOf = (el: Element): string => {
+  if (!el.querySelector(DECORATION)) return (el as HTMLElement).innerText ?? el.textContent ?? ''
+  const parts: string[] = []
+  const walk = (node: Node) => node.childNodes.forEach(c => {
+    if (c.nodeType === 3) parts.push(c.textContent ?? '')
+    else if (c instanceof Element && !c.matches(DECORATION)) walk(c)
+  })
+  walk(el)
+  return parts.join(' ')
+}
 
 /** A wrapping label's own text, without its controls: a select's options or a textarea's text are the user's data. */
 const labelText = (label: Element): string => {
   const copy = label.cloneNode(true) as Element
   copy.querySelectorAll('input, select, textarea, [contenteditable]').forEach(c => c.remove())
-  return copy.textContent ?? ''
+  return textOf(copy)
 }
 
 const labelOf = (el: Element): string => {
   const aria = el.getAttribute('aria-label')
   const labelledBy = el.getAttribute('aria-labelledby')
-  const byId = labelledBy ? labelledBy.split(/\s+/).map(id => document.getElementById(id)?.textContent ?? '').join(' ') : ''
-  const forLabel = el.id ? document.querySelector(`label[for="${cssEscape(el.id)}"]`)?.textContent : ''
+  const byId = labelledBy ? labelledBy.split(/\s+/).map(id => { const by = document.getElementById(id); return by ? textOf(by) : '' }).join(' ') : ''
+  const labelFor = el.id ? document.querySelector(`label[for="${cssEscape(el.id)}"]`) : null
+  const forLabel = labelFor ? labelText(labelFor) : ''
   const wrapping = el.closest('label')
   const isField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.matches('[contenteditable=true], [contenteditable=""]')
   // A field's value is the user's own text: only its placeholder and label are read. A select's options are not read.
@@ -114,11 +129,24 @@ const labelOf = (el: Element): string => {
 const withFill = (el: Element, label: string): string => {
   const fill = fillState(el)
   const placeholder = clean(el.getAttribute('placeholder'), 80)
-  if (!fill) return label || placeholder
+  if (!fill) return label || placeholder ? `${label || placeholder}${toggleState(el)}` : ''
   // A field that only a placeholder names keeps it as its name.
   const name = label || placeholder
   const hint = label && placeholder && placeholder !== label && fill === 'empty' ? `, placeholder "${placeholder}"` : ''
-  return `${name ? `${name} ` : ''}(${fill}${hint})`
+  const invalid = el.getAttribute('aria-invalid') === 'true' ? ', invalid' : ''
+  return `${name ? `${name} ` : ''}(${fill}${hint}${invalid})`
+}
+
+/**
+ * What a toggle, tab or menu button says about itself: the user's choice, which the label alone does not show. Apps that
+ * leave out the ARIA state usually still name it in a class.
+ */
+const toggleState = (el: Element): string => {
+  const is = (name: string, value = 'true') => el.getAttribute(name) === value
+  if (is('aria-pressed') || is('aria-selected') || (is('aria-checked') && !el.matches('input'))) return ' (selected)'
+  if (is('aria-pressed', 'false') || (is('aria-checked', 'false') && !el.matches('input'))) return ' (not selected)'
+  if (['selected', 'is-selected', 'active', 'is-active', 'checked', 'is-checked'].some(c => el.classList.contains(c))) return ' (selected)'
+  return is('aria-expanded') ? ' (open)' : ''
 }
 
 /** Whether a field holds something, never what. */
@@ -132,7 +160,90 @@ const fillState = (el: Element): string | null => {
   return null
 }
 
-/** Reads the screen. auto uses tagged when the page has any data-tour mark, else untagged. */
+const styleOf = (el: Element) => window.getComputedStyle(el)
+const floats = (el: Element) => ['fixed', 'absolute'].includes(styleOf(el).position)
+
+/** Whether a background lets the page show through, as the shade behind a dialog does. */
+const isShade = (el: Element): boolean => {
+  const style = styleOf(el)
+  if (style.backdropFilter && style.backdropFilter !== 'none') return true
+  const alpha = /^rgba\(.*,\s*([\d.]+)\)$|\/\s*([\d.]+%?)\)$/.exec(style.backgroundColor)
+  if (!alpha) return false
+  const value = parseFloat(alpha[1] ?? alpha[2])
+  return value > 0 && value < (alpha[2]?.endsWith('%') ? 100 : 1)
+}
+
+/**
+ * A dialog the app did not mark as one: a shade covers the whole window, so nothing behind it can be used. Found by
+ * what lies on top at the window's corners. The dialog is in the shade, or drawn over it as a separate element.
+ */
+function unmarkedDialog(excluded: string): Element | null {
+  if (typeof document.elementsFromPoint !== 'function') return null
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const top = (x: number, y: number) => document.elementsFromPoint(x, y).find(e => !e.closest(excluded)) ?? null
+  const layerOf = (el: Element | null): Element | null => {
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      const r = n.getBoundingClientRect()
+      if (r.width >= vw * 0.95 && r.height >= vh * 0.95 && floats(n)) return n.querySelector(MAIN) || !isShade(n) ? null : n
+    }
+    return null
+  }
+  const votes = new Map<Element, number>()
+  for (const [x, y] of [[4, 4], [vw - 4, 4], [4, vh - 4], [vw - 4, vh - 4]]) {
+    const layer = layerOf(top(x, y))
+    if (layer) votes.set(layer, (votes.get(layer) ?? 0) + 1)
+  }
+  // Three corners of four: a drawer or a passing message may take one.
+  const shade = [...votes].find(([, n]) => n >= 3)?.[0]
+  if (!shade) return null
+  if (shade.querySelector(CONTROLS)) return shade
+  for (let n = top(vw / 2, vh / 2); n && n !== document.body; n = n.parentElement) {
+    if (floats(n) && !n.contains(shade) && n.querySelector(CONTROLS)) return n
+  }
+  return null
+}
+
+/**
+ * Whether something else lies over the element, so a click would not reach it. An element scrolled out of its box is not
+ * covered (the tour scrolls to it), and a passing message covers nothing for long.
+ */
+function isCovered(el: Element, excluded: string): boolean {
+  if (typeof document.elementsFromPoint !== 'function') return false
+  const r = el.getBoundingClientRect()
+  const y = r.top + r.height / 2
+  const inset = Math.min(8, r.width / 4)
+  let hits = 0
+  for (const x of [r.left + r.width / 2, r.left + inset, r.right - inset]) {
+    if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false
+    const hit = document.elementsFromPoint(x, y).find(e => !e.closest(excluded))
+    // The element's own wrapper may draw over it (a styled checkbox, a floating label).
+    if (!hit || el.contains(hit) || hit.contains(el) || el.parentElement?.contains(hit) || hit.closest('label')?.contains(el) || hit.closest(MESSAGES)) return false
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const style = styleOf(n)
+      if (!/auto|scroll|hidden|clip/.test(`${style.overflow} ${style.overflowX} ${style.overflowY}`)) continue
+      const box = n.getBoundingClientRect()
+      if (x < box.left || x > box.right || y < box.top || y > box.bottom) return false
+    }
+    hits++
+  }
+  return hits === 3
+}
+
+/** Open menus, date pickers and lists that the app draws at the end of the page, outside its content area. */
+function popups(dialog: Element | null): Element[] {
+  return [...document.body.children].filter(c => {
+    if (c === dialog || c.contains(dialog) || c.querySelector(`${MAIN}, nav, [role=navigation]`) || c.matches(MAIN)) return false
+    const control = c.querySelector(CONTROLS)
+    for (let n: Element | null = control; n && n !== document.body; n = n.parentElement) if (floats(n)) return true
+    return false
+  })
+}
+
+/**
+ * Reads the screen. auto lists the tagged elements first and then every other control: an app is rarely tagged whole,
+ * and a page whose menu alone has tags would otherwise look empty.
+ */
 export function readScreen(mode: 'tagged' | 'untagged' | 'auto', options: ReadScreenOptions = {}): ScreenRead {
   const started = performance.now()
   const excluded = options.ignore ? `${OWN_UI}, ${options.ignore}` : OWN_UI
@@ -145,35 +256,41 @@ export function readScreen(mode: 'tagged' | 'untagged' | 'auto', options: ReadSc
 
   // The dialog in front, if one is open: everything behind it cannot be used until it is closed or answered.
   const dialogs = [...document.querySelectorAll(DIALOGS)].filter(d => !d.parentElement?.closest(DIALOGS) && usable(d))
-  const dialog = dialogs[dialogs.length - 1] ?? null
-  const within = (el: Element) => !dialog || dialog.contains(el)
+  const dialog = dialogs[dialogs.length - 1] ?? unmarkedDialog(excluded)
+  const hasMain = !!document.querySelector(MAIN)
+  const over = dialog || hasMain ? popups(dialog) : []
+  const within = (el: Element) => !dialog || dialog.contains(el) || over.some(p => p.contains(el))
 
   const seen = new Set<Element>()
   const found: Element[] = []
   const add = (el: Element) => {
-    if (seen.has(el) || !within(el) || !usable(el)) return
+    if (seen.has(el) || !within(el) || !usable(el) || isCovered(el, excluded)) return
     if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return
     seen.add(el)
     found.push(el)
   }
   const controlsOf = (scope: Element) => (scope.matches(CONTROLS) ? [scope] : [...scope.querySelectorAll(CONTROLS)])
 
-  if (resolved === 'untagged') {
-    // No help from tags: every control of the content area (the page when it has no main) and the navigation links.
-    let scopes = dialog ? [dialog] : [...document.querySelectorAll(`${MAIN}, ${NAV_LINKS}`)]
-    if (!dialog && !document.querySelector(MAIN)) scopes = [document.body]
-    scopes.forEach(scope => controlsOf(scope).forEach(add))
-  } else {
+  if (resolved === 'tagged') {
     document.querySelectorAll('[data-tour]').forEach(add)
     // A tour scope (a form's fields, say) lists its controls without a tag of their own.
     document.querySelectorAll('[data-tour-scope]').forEach(scope => within(scope) && scope.querySelectorAll(CONTROLS).forEach(add))
     // A dialog's own buttons are rarely tagged: they are listed as they are, so the dialog can be answered.
-    if (dialog) dialog.querySelectorAll(CONTROLS).forEach(add)
+    if (dialog) [...over, dialog].forEach(scope => scope.querySelectorAll(CONTROLS).forEach(add))
+  }
+  const tagged = found.length
+  if (mode !== 'tagged') {
+    // No help from tags: every control of the content area (the page when it has no main) and the navigation links.
+    let scopes = dialog ? [dialog] : [...document.querySelectorAll(`${MAIN}, ${NAV_LINKS}`)]
+    if (!dialog && !hasMain) scopes = [document.body]
+    // What is open on top comes first: it is what the user is busy with.
+    scopes = [...over, ...scopes]
+    scopes.forEach(scope => controlsOf(scope).forEach(add))
   }
 
   const map = new Map<string, Element>()
   const elements: ScreenElement[] = []
-  const limit = resolved === 'untagged' ? MAX_UNTAGGED : MAX_ELEMENTS
+  const limit = mode === 'tagged' ? MAX_ELEMENTS : Math.min(MAX_ELEMENTS, tagged + MAX_UNTAGGED)
   for (const el of found) {
     if (elements.length >= limit) break
     const label = withFill(el, labelOf(el))
@@ -203,10 +320,11 @@ export function routeOf(): string {
 
 function stateOf(dialog: Element | null, usable: (el: Element) => boolean): string {
   const parts: string[] = []
+  const read = (el: Element | null) => (el ? textOf(el) : '')
   if (dialog) {
     const describedBy = dialog.getAttribute('aria-describedby')
-    const title = dialog.getAttribute('aria-label') || dialog.querySelector('h1, h2, h3, [role=heading]')?.textContent
-    const body = (describedBy && document.getElementById(describedBy)?.textContent) || dialog.querySelector('p')?.textContent
+    const title = dialog.getAttribute('aria-label') || read(dialog.querySelector('h1, h2, h3, [role=heading]'))
+    const body = (describedBy && read(document.getElementById(describedBy))) || read(dialog.querySelector('p'))
     parts.push(`BLOCKING dialog in front: ${clean(title, 60) || 'untitled'}${body ? ` - ${clean(body, 200)}` : ''}. Only its controls are listed; it must be closed or answered first`)
   }
   // Marks a page sets for the tour, such as "contact-saved" or unsaved changes.
@@ -216,9 +334,13 @@ function stateOf(dialog: Element | null, usable: (el: Element) => boolean): stri
     parts.push(text ? `${s.getAttribute('data-tour-state')}: ${text}` : `${s.getAttribute('data-tour-state')}`)
   })
   const root = document.querySelector(MAIN) ? MAIN.split(', ').map(m => `${m} h1, ${m} h2`).join(', ') : 'h1, h2'
-  const headings = [...document.querySelectorAll(root)].filter(usable).slice(0, 3).map(h => clean(h.textContent, 60)).filter(Boolean)
+  const headings = [...document.querySelectorAll(root)].filter(usable).slice(0, 3).map(h => clean(textOf(h), 60)).filter(Boolean)
   if (headings.length) parts.push(`headings: ${headings.join(' / ')}`)
-  const alerts = [...document.querySelectorAll('[role=alert]')].filter(usable).slice(0, 2).map(a => clean(a.textContent, 100)).filter(Boolean)
-  if (alerts.length) parts.push(`messages: ${alerts.join(' / ')}`)
+  // The innermost message counts: a wrapper, such as a whole field marked has-error, holds more than the message.
+  const messages = [...document.querySelectorAll(MESSAGES)]
+    .filter(m => !m.matches(CONTROLS) && !m.querySelector(`${MESSAGES}, input, select, textarea`) && usable(m))
+    .map(m => clean(textOf(m), 160)).filter(Boolean)
+  const said = [...new Set(messages)].slice(0, 3)
+  if (said.length) parts.push(`messages: ${said.join(' / ')}`)
   return parts.join('; ')
 }

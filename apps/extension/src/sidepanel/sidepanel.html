@@ -168,6 +168,14 @@
     <!-- Watch -->
     <section id="tab-watch" class="panel" role="tabpanel" hidden>
       <div class="card">
+        <h2>Recorded goals</h2>
+        <p class="hint"><b>Play</b> shows your recorded steps on the page, one by one, without AI. <b>AI tour</b> lets the
+          model guide from the live screen, with your recording as its hint.</p>
+        <div id="play-result" class="result" hidden></div>
+        <p id="play-draft" class="hint" hidden>You have an unsaved recording. Save it in the Record tab to play it here.</p>
+        <ul id="play-list" class="list"></ul>
+      </div>
+      <div class="card">
         <div class="head-row">
           <h2>Tours on this tab</h2>
           <button id="clear-log" class="small">Clear</button>

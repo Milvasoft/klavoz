@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { createKlavozServer } from '@klavoz/server'
 import { serve } from '@klavoz/server/node'
 
-const knowledge = JSON.parse(readFileSync(new URL('../src/knowledge.json', import.meta.url), 'utf8'))
+const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const knowledge = { ...read('../src/knowledge.json'), places: read('../klavoz.map.json').places }
 
 const providers = {}
 if (process.env.ANTHROPIC_API_KEY) providers.anthropic = { apiKey: process.env.ANTHROPIC_API_KEY }

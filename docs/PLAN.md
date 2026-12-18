@@ -51,13 +51,15 @@ Types live in `packages/protocol/src/types.ts` and are the contract.
 2. Show the step: spotlight on the element with that id, bubble with the text. `waitFor`: click, input (1.5 s after the
    last keystroke), route (URL changed), none (Next button).
 3. Any other click, a URL change, or the element disappearing makes it read the screen again and ask with outcome
-   `offtrack`; Skip, a 90 s timeout and Escape exist. Max 25 steps.
+   `offtrack`; Skip, a 90 s timeout and Escape exist. Max 40 steps.
 4. `done: true` or the page calling `klavoz.goalReached()` ends it; `POST /v1/tour/finish` with the outcome.
 
 Screen reading (`readScreen`): modes `tagged` (elements with `data-tour`, plus controls inside `data-tour-scope`),
-`untagged` (every visible control in `main`/`[role=main]` and nav links, max 60), `auto` (tagged when the page has any
-`data-tour`, else untagged). A front modal (`[aria-modal=true]`, `[role=alertdialog]`, `dialog[open]`) is reported as
-BLOCKING and only its controls are listed. Field values never leave the browser, only `filled`/`empty`; e-mails,
+`untagged` (every visible control in `main`/`[role=main]` and nav links, max 60), `auto` (tagged elements first, then the
+other controls). A front modal (`[aria-modal=true]`, `[role=alertdialog]`, `dialog[open]`, or unmarked content over a
+shade that covers the window) is reported as BLOCKING and only its controls are listed, with any popup open over it.
+Controls that another layer covers are left out.
+What is not on the screen comes from the app's map (`knowledge.places`, `klavoz.map.json`), sent with the instructions. Alerts, toasts and form errors are part of the state. Field values never leave the browser, only `filled`/`empty`; e-mails,
 numbers, ids and tokens in labels are masked. Pages add facts with `data-tour-state="name"` and requirements with
 `klavoz.setRequirements(key, list)` (what still blocks the goal: the tour never points at Save while one is unmet).
 

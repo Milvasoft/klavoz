@@ -36,6 +36,11 @@ export function applyEvent(logs: TourLog[], ev: ExtEvent): TourLog[] {
         metrics: ev.step.metrics,
         at: ev.at
       }
+      if (ev.mode === 'recorded' && ev.previous) {
+        // A recording asks no server, so the step itself says what happened to the one before.
+        const before = log.steps[log.steps.length - 1]
+        if (before) before.outcome = ev.previous
+      }
       const i = log.steps.findIndex(s => s.number === ev.number)
       if (i >= 0) log.steps[i] = { ...step, outcome: log.steps[i].outcome }
       else log.steps.push(step)

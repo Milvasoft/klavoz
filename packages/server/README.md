@@ -22,6 +22,7 @@ Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1
 | Field | What |
 |---|---|
 | `app`, `goals` | What the app is and how to reach common goals (`match` words, `hint`, `doneWhen`). |
+| `places` | The app's map, or the path of its file (`"./klavoz.map.json"`): what is on other pages, in tabs and menus. See [the map](../../docs/integration.md#the-map-what-is-not-on-the-screen); `klavoz-server check` compares it with the code. |
 | `models` | Offered models, ids `provider/model`, with an optional `price: { input, output }` in USD per million tokens. No price, no cost. `temperature: false` hides the chat's temperature setting for a model without one (set for the Claude 5.5 models). |
 | `defaultModel`, `tourModel` | Chat default; tour default (a fast one: the first haiku when not set). |
 | `keys` | `{ public: [...], admin: [...] }`. None: everything is open (development). |

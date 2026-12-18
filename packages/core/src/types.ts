@@ -1,5 +1,5 @@
 import type {
-  ChatRequest, ServerConfig, ShowMeInput, TourEndOutcome, TourMode, TourStep
+  ChatRequest, ServerConfig, ShowMeInput, StepOutcome, TourEndOutcome, TourMode, TourStep
 } from '@klavoz/protocol'
 
 /** Every string the Klavoz UI shows. English by default; `labelsTr` is the Turkish set. */
@@ -19,6 +19,10 @@ export interface Labels {
   timeout: string
   /** Shown when the app reports the goal was reached (klavoz.goalReached()). */
   goalReached: string
+  /** End of a played recording. */
+  playDone: string
+  /** A recorded step whose element is not on the page; {step} is its text. */
+  playMissing: string
   /** Fallback error text. */
   error: string
   /** The Show me button. */
@@ -79,9 +83,35 @@ export interface KlavozOptions {
 
 export interface KlavozEvents {
   'tour:start': { tourId: string; goal: string }
-  'tour:step': { tourId: string; step: TourStep; number: number; screenMs: number; elements: number; mode: 'tagged' | 'untagged' }
+  'tour:step': {
+    tourId: string; step: TourStep; number: number; screenMs: number; elements: number
+    /** recorded: a step of playSteps, shown without a model. */
+    mode: 'tagged' | 'untagged' | 'recorded'
+    /** What the user did with the step before this one. */
+    previous: StepOutcome | null
+  }
   'tour:end': { tourId: string; outcome: TourEndOutcome; goalReached: boolean; steps: number }
   'tour:error': { tourId: string; message: string }
+}
+
+/** One step of playSteps. */
+export interface PlayStep {
+  text: string
+  waitFor: 'click' | 'input'
+  /** Finds the element on the page as it is now; null while it is not there. */
+  find(): Element | null
+  /** Name of the element, for events. */
+  label?: string
+}
+
+export interface PlayOptions {
+  /** What the steps show; the goal of the tour events. */
+  title: string
+  steps: PlayStep[]
+  /** Step to start at (0 is the first), to go on after a page load. */
+  from?: number
+  /** Called at once when the user moves on, before the page can navigate away. */
+  onProgress?(index: number): void
 }
 
 export interface ChatHandlers {
@@ -97,7 +127,10 @@ export interface ChatClient {
 }
 
 export interface Klavoz {
-  startTour(input: { goal: string; model?: string }): Promise<void>
+  /** hint: how to reach the goal, when the caller knows it; it helps the model and is never a script. */
+  startTour(input: { goal: string; model?: string; hint?: string }): Promise<void>
+  /** Shows fixed steps in order (a recording), without a model or a server. */
+  playSteps(options: PlayOptions): Promise<void>
   stopTour(): void
   readonly tourActive: boolean
   /** The app signals that the goal was reached (for example after a save). */

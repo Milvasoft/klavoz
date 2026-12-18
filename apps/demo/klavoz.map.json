@@ -1,0 +1,14 @@
+{
+  "places": [
+    { "tour": "nav-dashboard", "label": "Dashboard", "does": "Totals: contacts, open deals, pipeline value" },
+    { "tour": "nav-contacts", "label": "Contacts", "does": "The people and companies you sell to" },
+    { "tour": "nav-deals", "label": "Deals", "does": "Sales opportunities and their amounts" },
+    { "tour": "nav-settings", "label": "Settings", "does": "E-mail summary and data export" },
+    { "tour": "contact-new", "label": "New contact", "route": "/contacts", "open": ["nav-contacts"], "does": "Add a person or customer" },
+    { "tour": "deal-new", "label": "New deal", "route": "/deals", "open": ["nav-deals"], "does": "Add a sales opportunity", "needs": "a contact to link it to" },
+    { "tour": "settings-summary", "label": "E-mail me a weekly summary", "route": "/settings", "open": ["nav-settings"], "does": "Turn the weekly report e-mail on or off" },
+    { "tour": "settings-tab-general", "label": "General", "route": "/settings", "open": ["nav-settings"], "does": "Tab with the general preferences" },
+    { "tour": "settings-tab-data", "label": "Data", "route": "/settings", "open": ["nav-settings"], "does": "Tab with everything about your stored data" },
+    { "tour": "settings-export", "label": "Export data", "route": "/settings", "open": ["nav-settings", "settings-tab-data"], "does": "Download or back up all contacts and deals as a file (CSV, Excel)" }
+  ]
+}

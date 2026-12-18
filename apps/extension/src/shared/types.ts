@@ -60,6 +60,8 @@ export interface TabState {
   launcher: boolean
   /** Recording a goal: the content script resumes passive recording after a full page load. */
   recording: boolean
+  /** A recorded goal being played, and the step it is at: it goes on after a full page load. */
+  playing: { goalId: string; index: number } | null
 }
 
 /** One step of a tour as the Watch tab shows it. */
@@ -74,7 +76,7 @@ export interface StepLog {
   outcome: string | null
   screenMs: number
   elements: number
-  mode: 'tagged' | 'untagged'
+  mode: 'tagged' | 'untagged' | 'recorded'
   metrics: StepMetrics
   at: number
 }
@@ -93,14 +95,18 @@ export type ExtEvent =
   | { kind: 'ready'; url: string; klavoz: boolean; error?: string }
   | { kind: 'tour:start'; tourId: string; goal: string; at: number }
   | {
-    kind: 'tour:step'; tourId: string; number: number; screenMs: number; elements: number; mode: 'tagged' | 'untagged'
+    kind: 'tour:step'; tourId: string; number: number; screenMs: number; elements: number; mode: 'tagged' | 'untagged' | 'recorded'
     step: { target: string | null; text: string; waitFor: WaitFor; done: boolean; metrics: StepMetrics }
     targetLabel: string | null; at: number
+    /** Played recordings: what the user did with the step before. */
+    previous?: string | null
   }
   | { kind: 'tour:outcomes'; tourId: string; outcomes: (string | null)[] }
   | { kind: 'tour:end'; tourId: string; outcome: TourEndOutcome; goalReached: boolean; steps: number; at: number }
   | { kind: 'tour:error'; tourId: string; message: string }
   | { kind: 'picked'; selector: string; label: string; role: string; tagName: string; tour: string | null; extTag: string | null; matches: number }
+  | { kind: 'play:progress'; goalId: string; index: number }
+  | { kind: 'play:end' }
   | { kind: 'pick:end' }
   | { kind: 'recorded'; step: RecordedStep }
   | { kind: 'record:end' }
@@ -108,7 +114,9 @@ export type ExtEvent =
 /** Commands the side panel sends to the content script of a tab (through the background). */
 export type TabCommand =
   | { cmd: 'status' }
-  | { cmd: 'startTour'; goal: string; model?: string }
+  | { cmd: 'startTour'; goal: string; model?: string; hint?: string }
+  /** Plays a recorded goal of this site from its first step. */
+  | { cmd: 'play'; goalId: string }
   | { cmd: 'stopTour' }
   | { cmd: 'setMode'; mode: TourMode }
   | { cmd: 'launcher'; on: boolean }

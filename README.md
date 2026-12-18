@@ -9,6 +9,9 @@ again. Nobody writes or maintains tours, and the steps use the user's own data (
 - **Live, not scripted:** one step at a time from the real screen. If the user wanders off, the tour follows them.
 - **Safe by design:** field values never leave the browser (only filled or empty), personal data in labels is masked,
   the model can only point at elements that are on the screen, and it never clicks for the user.
+- **Finds what is not on the screen:** a small map next to your code tells it what is on other pages, in tabs and menus.
+- **Made for AI-written code:** an [agent skill](skills/klavoz) tags new UI and keeps the map current while your coding
+  agent works.
 - **Fits any chat:** a ready chat component with model settings, a `show_me` tool for your own LLM, or a single
   "Show me" button next to your chat.
 - **Your models:** Anthropic, OpenAI, any OpenAI-compatible server (Ollama, vLLM, LM Studio), or a mock for development.
@@ -24,6 +27,7 @@ again. Nobody writes or maintains tours, and the steps use the user's own data (
 | [`@klavoz/server`](packages/server) | Tour and chat endpoints, model providers, stats, CLI and Docker. |
 | [`@klavoz/protocol`](packages/protocol) | The shared contract: types, the step prompt and parser, the `show_me` tool definitions. |
 | [Chrome extension](apps/extension) | For the app's owner: try Klavoz on your app without code, record tags and goals, watch tours. |
+| [Agent skill](skills/klavoz) | For coding agents: write UI that Klavoz can guide through. |
 | [Demo](apps/demo) | A small CRM that uses everything above; runs without an API key. |
 
 ## Quick start

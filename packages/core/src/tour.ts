@@ -12,11 +12,13 @@ import { format } from './labels.js'
 import { readScreen } from './screen.js'
 import { watchRoute } from './route.js'
 import { createLayer, h, icon, isOwnUi, type Layer } from './ui.js'
-import type { KlavozEvents, KlavozTheme, Labels } from './types.js'
+import type { KlavozEvents, KlavozTheme, Labels, PlayOptions } from './types.js'
 
 export const STEP_TIMEOUT = 90_000
 export const SETTLE = 600
 export const TYPING_DONE = 1500
+/** How long a played step waits for its element (a page or panel still loading). */
+export const FIND_TIMEOUT = 4000
 const BUBBLE_WIDTH = 320
 const PAD = 6
 
@@ -26,8 +28,11 @@ interface Current {
   id: string
   goal: string
   model?: string
+  hint?: string
   mode: 'tagged' | 'untagged'
   steps: StepHistory[]
+  /** A recording played as it is, instead of asking the server. */
+  script: { options: PlayOptions; index: number } | null
   /** The step shown now, to record with its outcome. */
   last: { target: string | null; text: string } | null
   shown: number
@@ -48,6 +53,7 @@ export interface TourDeps {
   emit<E extends keyof KlavozEvents>(event: E, payload: KlavozEvents[E]): void
   /** Overrides for tests. */
   settleMs?: number
+  findMs?: number
 }
 
 export const newId = (): string =>
@@ -78,11 +84,19 @@ export class TourEngine {
     return !!this.tour
   }
 
-  async start(goal: string, model?: string): Promise<void> {
+  async start(goal: string, model?: string, hint?: string): Promise<void> {
     const text = goal.trim()
-    if (!text) return
+    if (text) await this.begin(text, { model, hint: hint?.trim() || undefined })
+  }
+
+  /** Shows the steps of a recording in order; the user still does each one. */
+  async play(options: PlayOptions): Promise<void> {
+    if (options.steps.length) await this.begin(options.title, { script: { options, index: Math.max(0, options.from ?? 0) } })
+  }
+
+  private async begin(text: string, with_: Partial<Current>): Promise<void> {
     if (this.tour) this.finish('restarted')
-    const current: Current = { id: newId(), goal: text, model, mode: 'tagged', steps: [], last: null, shown: 0, goalReached: false, controller: null }
+    const current: Current = { id: newId(), goal: text, mode: 'tagged', steps: [], script: null, last: null, shown: 0, goalReached: false, controller: null, ...with_ }
     this.tour = current
     this.mount()
     document.addEventListener('keydown', this.onKey, true)
@@ -98,8 +112,10 @@ export class TourEngine {
     // Closing after the app reported the goal still counts as reaching it.
     const final: TourEndOutcome = current.goalReached && outcome === 'closed' ? 'goal' : outcome
     current.controller?.abort()
-    const request: TourFinishRequest = { tourId: current.id, mode: current.mode, outcome: final, goalReached: current.goalReached, steps: current.shown }
-    this.deps.api.post('/tour/finish', request).catch(() => { /* stats only */ })
+    if (!current.script) {
+      const request: TourFinishRequest = { tourId: current.id, mode: current.mode, outcome: final, goalReached: current.goalReached, steps: current.shown }
+      this.deps.api.post('/tour/finish', request).catch(() => { /* stats only */ })
+    }
     this.tour = null
     this.pending = false
     this.clearStep()
@@ -130,19 +146,28 @@ export class TourEngine {
   }
 
   // Asks for the next step; outcome says what the user did with the one shown.
-  private async next(outcome: StepHistory['outcome']): Promise<void> {
+  // jumpTo: the user did a later step of a recording, which goes on there.
+  private async next(outcome: StepHistory['outcome'], jumpTo?: number): Promise<void> {
     const current = this.tour
     if (!current || this.pending || this.status === 'reached') return
     this.pending = true
 
     if (outcome && current.last) current.steps.push({ target: current.last.target, text: current.last.text, outcome })
     current.last = null
+    const script = current.script
+    if (script) {
+      const index = jumpTo ?? (outcome === 'done' || outcome === 'skipped' ? script.index + 1 : script.index)
+      if (index !== script.index) {
+        script.index = index
+        script.options.onProgress?.(index)
+      }
+    }
     this.clearStep()
     this.status = 'loading'
     this.error = ''
     this.render()
 
-    if (current.shown >= MAX_STEPS) {
+    if (!script && current.shown >= MAX_STEPS) {
       this.pending = false
       this.finish('limit')
       return
@@ -151,6 +176,11 @@ export class TourEngine {
     // Lets the page settle after the user's move (a new page, an opened panel).
     await sleep(outcome ? (this.deps.settleMs ?? SETTLE) : 0)
     if (this.tour !== current || this.status !== 'loading') { if (this.tour === current) this.pending = false; return }
+
+    if (script) {
+      await this.showRecorded(current, script, outcome)
+      return
+    }
 
     const read = readScreen(this.deps.mode(), { ignore: this.deps.ignore, requirements: this.deps.requirements() })
     current.mode = read.mode
@@ -163,7 +193,8 @@ export class TourEngine {
       userData: this.deps.userData(),
       model: current.model,
       screenMs: read.ms,
-      locale: this.deps.locale
+      locale: this.deps.locale,
+      hint: current.hint
     }
     const controller = new AbortController()
     current.controller = controller
@@ -184,7 +215,7 @@ export class TourEngine {
       }
       this.render()
       if (this.status === 'step') this.arm(step.waitFor)
-      this.deps.emit('tour:step', { tourId: current.id, step, number: current.shown, screenMs: read.ms, elements: read.screen.elements.length, mode: read.mode })
+      this.deps.emit('tour:step', { tourId: current.id, step, number: current.shown, screenMs: read.ms, elements: read.screen.elements.length, mode: read.mode, previous: outcome })
     } catch (err) {
       if (this.tour !== current || controller.signal.aborted) return
       this.error = err instanceof Error && err.message ? err.message : this.deps.labels.error
@@ -195,6 +226,50 @@ export class TourEngine {
       if (current.controller === controller) current.controller = null
       if (this.tour === current) this.pending = false
     }
+  }
+
+  // The next step of a recording, once its element is on the page.
+  private async showRecorded(current: Current, script: NonNullable<Current['script']>, previous: StepHistory['outcome']): Promise<void> {
+    const { options, index } = script
+    const planned = options.steps[index]
+    const started = performance.now()
+    let el = planned?.find() ?? null
+    while (planned && !el && performance.now() - started < (this.deps.findMs ?? FIND_TIMEOUT)) {
+      await sleep(100)
+      if (this.tour !== current) return
+      el = planned.find()
+    }
+    this.pending = false
+    const metrics = { modelMs: 0, inputTokens: null, outputTokens: null, cost: null, model: 'recording', inventedTarget: false }
+    const L = this.deps.labels
+    const step: TourStep = !planned
+      ? { target: null, text: L.playDone, waitFor: 'none', done: true, metrics }
+      : el
+        ? { target: planned.label ?? planned.text, text: planned.text, waitFor: planned.waitFor, done: false, metrics }
+        : { target: null, text: format(L.playMissing, { step: planned.text }), waitFor: 'none', done: false, metrics }
+    const screenMs = Math.round(performance.now() - started)
+    current.shown = index + 1
+    current.last = { target: planned?.label ?? null, text: step.text }
+    this.el = el
+    this.step = { ...step, number: current.shown, screenMs, elements: el ? 1 : 0 }
+    this.status = step.done ? 'done' : 'step'
+    try { el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) } catch { /* old engines */ }
+    this.render()
+    if (this.status === 'step') this.arm(step.waitFor)
+    this.deps.emit('tour:step', { tourId: current.id, step, number: current.shown, screenMs, elements: el ? 1 : 0, mode: 'recorded', previous })
+  }
+
+  // The later recorded step this click does, if any: people skip steps that are already done.
+  private laterStep(target: EventTarget | null): number | undefined {
+    const script = this.tour?.script
+    if (!script || !(target instanceof Node)) return undefined
+    for (let i = script.index + 1; i < script.options.steps.length; i++) {
+      const s = script.options.steps[i]
+      const el = s.find()
+      // A clicked field still has to be filled in: that step is shown, not passed.
+      if (el && (el === target || el.contains(target))) return s.waitFor === 'input' ? i : i + 1
+    }
+    return undefined
   }
 
   // Waits for the user to do the step, or for anything else they do.
@@ -210,7 +285,7 @@ export class TourEngine {
       if (isOwnUi(event)) return
       const onTarget = hit(event.target)
       if ((waitFor === 'input' || picks) && onTarget) return
-      void this.next(onTarget ? 'done' : 'offtrack')
+      void this.next(onTarget ? 'done' : 'offtrack', onTarget ? undefined : this.laterStep(event.target))
     }
     const onInput = (event: Event) => {
       if (!hit(event.target)) return

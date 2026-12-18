@@ -1,5 +1,6 @@
 import type { ServerConfig, TourMode, TourStats } from '@klavoz/protocol'
 import { buildGoalHint, configSnippet, exportJson, hintFromSteps, suggestGoalId, tagsSnippet } from '../lib/goals.js'
+import { liveTourOf } from '../lib/replay.js'
 import { tourTotals } from '../lib/log.js'
 import { isValidTagName, slugify, suggestTagName } from '../lib/slug.js'
 import {
@@ -348,12 +349,13 @@ function renderLive(ev: ExtEvent): void {
     live.replaceChildren(h('p', { class: 'hint' }, `Tour started: ${ev.goal}`))
   } else if (ev.kind === 'tour:step') {
     const m = ev.step.metrics
+    const about = ev.mode === 'recorded' ? 'Recording, no AI' : null
     live.replaceChildren(
       h('div', { class: 'bubble' },
         h('div', { class: 'meta' }, `Step ${ev.number} · ${ev.mode} · wait for ${ev.step.waitFor}`),
         h('div', {}, ev.step.text),
         h('div', { class: 'meta' },
-          `Target: ${ev.targetLabel ?? ev.step.target ?? 'none'}${m.inventedTarget ? ' (invented)' : ''} · screen ${fmtMs(ev.screenMs)} · model ${fmtMs(m.modelMs)} · ${m.inputTokens ?? '-'}/${m.outputTokens ?? '-'} tokens · ${fmtCost(m.cost)}`))
+          about ?? `Target: ${ev.targetLabel ?? ev.step.target ?? 'none'}${m.inventedTarget ? ' (invented)' : ''} · screen ${fmtMs(ev.screenMs)} · model ${fmtMs(m.modelMs)} · ${m.inputTokens ?? '-'}/${m.outputTokens ?? '-'} tokens · ${fmtCost(m.cost)}`))
     )
   } else if (ev.kind === 'tour:end') {
     live.append(h('p', { class: 'hint' }, `Ended: ${ev.outcome}${ev.goalReached ? ', goal reached' : ''} after ${ev.steps} step(s).`))
@@ -460,6 +462,7 @@ function renderRecordButtons(): void {
 }
 
 function renderSteps(): void {
+  $('play-draft').hidden = !state.draft.steps.length
   $('rec-steps').replaceChildren(...state.draft.steps.map((s, i) => h('li', {},
     h('span', {}, s.label), ' ', h('span', { class: 'route' }, s.route),
     h('button', {
@@ -513,6 +516,7 @@ function renderRecord(): void {
   renderGoals()
   renderExport()
   renderRecordButtons()
+  renderPlay()
 }
 
 for (const id of ['goal-id', 'goal-question', 'goal-done']) {
@@ -581,7 +585,7 @@ $('goal-save').addEventListener('click', () => {
   void saveDraft()
   fillDraftInputs()
   renderRecord()
-  showResult('goal-result', `Saved goal ${id}.`, 'ok')
+  showResult('goal-result', `Saved goal ${id}. Play it in the Watch tab.`, 'ok')
 })
 
 $('goal-discard').addEventListener('click', () => {
@@ -617,6 +621,28 @@ $('download').addEventListener('click', () => {
 
 // ---------- Watch ----------
 
+function runFromWatch(command: TabCommand): void {
+  showResult('play-result', '')
+  tab(command).then(() => { void refreshStatus() }, err => showResult('play-result', errorText(err), 'err'))
+}
+
+/** The recorded goals, to play on the page. */
+function renderPlay(): void {
+  $('play-draft').hidden = !state.draft.steps.length
+  const list = $('play-list')
+  if (!state.site.goals.length) {
+    list.replaceChildren(h('li', {}, h('div', { class: 'main' }, 'No recorded goals on this site yet. Record one in the Record tab.')))
+    return
+  }
+  list.replaceChildren(...state.site.goals.map(g => h('li', {},
+    h('div', { class: 'main' },
+      h('div', { class: 'name' }, g.id),
+      h('div', { class: 'sub-text', title: g.question }, g.question || hintFromSteps(g.steps)),
+      h('div', { class: 'count' }, `${g.steps.length} recorded step(s)`)),
+    h('button', { class: 'small primary', disabled: !g.steps.length, onclick: () => runFromWatch({ cmd: 'play', goalId: g.id }) }, 'Play'),
+    h('button', { class: 'small', onclick: () => runFromWatch({ cmd: 'startTour', ...liveTourOf(g), model: $<HTMLSelectElement>('model').value || undefined }) }, 'AI tour'))))
+}
+
 function badge(log: TourLog): HTMLElement {
   if (log.error) return h('span', { class: 'badge err' }, 'error')
   if (!log.end) return h('span', { class: 'badge run' }, 'running')
@@ -639,17 +665,18 @@ function renderWatch(): void {
           badge(log),
           h('span', {}, fmtTime(log.startedAt)),
           h('span', {}, `${log.steps.length} step(s)`),
-          h('span', {}, `model ${fmtMs(t.modelMs)}`),
-          h('span', {}, `screen ${fmtMs(t.screenMs)}`),
-          h('span', {}, `${t.inputTokens}/${t.outputTokens} tokens`),
-          h('span', {}, fmtCost(t.cost)),
+          ...(log.steps[0]?.mode === 'recorded' ? [h('span', {}, 'recording, no AI')] : [
+            h('span', {}, `model ${fmtMs(t.modelMs)}`),
+            h('span', {}, `screen ${fmtMs(t.screenMs)}`),
+            h('span', {}, `${t.inputTokens}/${t.outputTokens} tokens`),
+            h('span', {}, fmtCost(t.cost))]),
           t.invented ? h('span', { class: 'warn' }, `${t.invented} invented target(s)`) : null),
         log.error ? h('div', { class: 'result err' }, log.error) : null),
       ...log.steps.map(s => h('div', { class: 'step' },
         h('div', { class: 'step-top' },
           h('span', { class: 'step-n' }, String(s.number)),
           h('span', { class: 'step-text' }, s.text)),
-        h('div', { class: 'step-meta' },
+        s.mode === 'recorded' ? h('div', { class: 'step-meta' }, h('span', {}, `outcome: ${s.outcome ?? (s.done ? 'done' : '…')}`)) : h('div', { class: 'step-meta' },
           h('span', {}, `target: ${s.targetLabel ?? '-'}${s.target ? ` (${s.target})` : ''}`),
           h('span', {}, `wait: ${s.waitFor}`),
           h('span', {}, `outcome: ${s.outcome ?? (s.done ? 'done' : '…')}`),

@@ -4,7 +4,7 @@ export { readEventStream } from './http.js'
 export { labelsEn, labelsTr, format } from './labels.js'
 export { STEP_TIMEOUT, SETTLE } from './tour.js'
 export type {
-  ChatClient, ChatHandlers, Klavoz, KlavozEvents, KlavozOptions, KlavozTheme, Labels
+  ChatClient, ChatHandlers, Klavoz, KlavozEvents, KlavozOptions, KlavozTheme, Labels, PlayOptions, PlayStep
 } from './types.js'
 export type {
   ChatEvent, ChatMessage, ChatRequest, ChatSettings, ModelOption, Screen, ScreenElement, ServerConfig, ShowMeInput,

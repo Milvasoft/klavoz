@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { readFileSync, existsSync } from 'node:fs'
-import { resolve } from 'node:path'
-import type { AppKnowledge, ModelOption } from '@klavoz/protocol'
+import { dirname, resolve } from 'node:path'
+import { parsePlaces } from '@klavoz/protocol'
+import type { AppKnowledge, AppPlace, ModelOption } from '@klavoz/protocol'
+import { checkPlaces, readCode } from './check.js'
 import { createKlavozServer } from './server.js'
 import type { KlavozServerOptions } from './server.js'
 import type { LimitOptions } from './limits.js'
@@ -11,6 +13,8 @@ import { serve } from './node.js'
 interface ConfigFile {
   app?: AppKnowledge['app']
   goals?: AppKnowledge['goals']
+  /** The app's map: the list itself, or the path of its file from this config. */
+  places?: AppPlace[] | string
   knowledge?: AppKnowledge
   models?: ModelOption[]
   defaultModel?: string
@@ -26,8 +30,12 @@ interface ConfigFile {
 const HELP = `klavoz-server: the Klavoz tour and chat server
 
 Usage: klavoz-server [--config klavoz.config.json] [--port 8787] [--host 0.0.0.0]
+       klavoz-server check [--map klavoz.map.json] [--src src] [--strict]
 
-Config file (default ./klavoz.config.json): app, goals, models, defaultModel, tourModel, keys, allowedOrigins, basePath, statsFile,
+check compares the app's map with the data-tour tags in its code, and ends with 1 when a tour would go wrong
+(--strict: also when a tag is not in the map).
+
+Config file (default ./klavoz.config.json): app, goals, places (the map, or the path of its file), models, defaultModel, tourModel, keys, allowedOrigins, basePath, statsFile,
 limits (perMinute, perDay, perKeyPerDay), trustProxy.
 Environment: ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, OPENAI_API_KEY, OPENAI_BASE_URL, KLAVOZ_COMPATIBLE_URL,
 KLAVOZ_COMPATIBLE_NAME (default ollama), KLAVOZ_COMPATIBLE_KEY, KLAVOZ_PUBLIC_KEYS, KLAVOZ_ADMIN_KEYS (comma separated),
@@ -50,11 +58,27 @@ function fail(message: string): never {
   process.exit(1)
 }
 
+function readMap(path: string): AppPlace[] {
+  try { return parsePlaces(JSON.parse(readFileSync(path, 'utf8'))) } catch (e) { return fail(`${path}: ${e instanceof Error ? e.message : String(e)}`) }
+}
+
+function check() {
+  const src = resolve(arg('src') ?? 'src')
+  if (!existsSync(src)) fail(`no folder at ${src}; give the app's source with --src`)
+  const places = readMap(resolve(arg('map') ?? 'klavoz.map.json'))
+  const { errors, warnings, tags } = checkPlaces(places, readCode(src))
+  for (const e of errors) console.error(`error  ${e}`)
+  for (const w of warnings) console.warn(`warn   ${w}`)
+  console.log(`${places.length} places, ${tags} tags in the code, ${errors.length} errors, ${warnings.length} warnings`)
+  if (errors.length || (process.argv.includes('--strict') && warnings.length)) process.exitCode = 1
+}
+
 async function main() {
   if (process.argv.includes('--help') || process.argv.includes('-h')) {
     console.log(HELP)
     return
   }
+  if (process.argv[2] === 'check') return check()
 
   const explicit = arg('config')
   const path = resolve(explicit ?? 'klavoz.config.json')
@@ -65,7 +89,10 @@ async function main() {
   } else if (explicit) fail(`no config file at ${path}`)
   else console.log('No klavoz.config.json here; running without app knowledge.')
 
-  const knowledge: AppKnowledge | undefined = config.knowledge ?? (config.app ? { app: config.app, goals: config.goals } : undefined)
+  const places = typeof config.places === 'string' ? readMap(resolve(dirname(path), config.places)) : config.places
+  const known: AppKnowledge | undefined = config.knowledge ?? (config.app ? { app: config.app, goals: config.goals } : undefined)
+  if (places && !known) fail('the config has places but no app (name and description)')
+  const knowledge = known && places ? { ...known, places } : known
 
   const providers: ProviderOptions = {}
   const anthropicKey = env('ANTHROPIC_API_KEY')

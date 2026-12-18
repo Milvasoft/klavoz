@@ -40,9 +40,9 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
     emit
   })
 
-  const startTour = async (input: { goal: string; model?: string }) => {
+  const startTour = async (input: { goal: string; model?: string; hint?: string }) => {
     if (destroyed) return
-    await tours.start(input?.goal ?? '', input?.model)
+    await tours.start(input?.goal ?? '', input?.model, input?.hint)
   }
 
   // The chat request gets the page, user data and locale unless it names its own.
@@ -65,6 +65,9 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
 
   const klavoz: Klavoz = {
     startTour,
+    async playSteps(options) {
+      if (!destroyed) await tours.play(options)
+    },
     stopTour: () => tours.finish('closed'),
     get tourActive() { return tours.active },
     goalReached: () => tours.goalReached(),

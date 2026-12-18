@@ -61,7 +61,7 @@ export async function loadLog(tabId: number): Promise<TourLog[]> {
 
 export async function loadTabState(tabId: number): Promise<TabState> {
   const got = await chrome.storage.session.get(tabKey(tabId))
-  return { launcher: false, recording: false, ...(got[tabKey(tabId)] as Partial<TabState> | undefined) }
+  return { launcher: false, recording: false, playing: null, ...(got[tabKey(tabId)] as Partial<TabState> | undefined) }
 }
 
 export async function saveTabState(tabId: number, state: TabState): Promise<void> {

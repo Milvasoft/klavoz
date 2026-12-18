@@ -52,6 +52,8 @@ export interface TourNextRequest {
   screenMs?: number
   /** Language for the step text, such as tr or en; the goal's language when absent. */
   locale?: string
+  /** How to reach the goal, when the caller knows it (a recorded goal). Read next to the server's own hints. */
+  hint?: string
 }
 
 export interface TourStep {
@@ -166,8 +168,29 @@ export interface GoalHint {
   doneWhen?: string
 }
 
+/**
+ * Something the user can go to or use, also when it is not on the screen they are on. The list of places is the app's
+ * map: it lets a tour lead to a control on another page, in a tab or in a menu.
+ */
+export interface AppPlace {
+  /** The control's data-tour. */
+  tour: string
+  /** What it says on the screen. */
+  label: string
+  /** The page it is on, such as /settings or /projects/:id/settings. Leave it out for what is on every page. */
+  route?: string
+  /** The tags to use, in order, until it shows: menu items, tabs, buttons that open its dialog. */
+  open?: string[]
+  /** What it is for, with the words users would ask with. */
+  does?: string
+  /** What must be true first, such as "admin role" or "a saved project". */
+  needs?: string
+}
+
 /** What the server is told about the app, once. */
 export interface AppKnowledge {
   app: { name: string; description: string }
   goals?: GoalHint[]
+  /** The app's map, kept next to the code (see the klavoz skill and `klavoz-server check`). */
+  places?: AppPlace[]
 }

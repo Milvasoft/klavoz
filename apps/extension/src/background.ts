@@ -6,10 +6,10 @@
 import { FETCH_PORT, type ProxyReply, type ProxyRequest } from './content/net.js'
 import { applyEvent } from './lib/log.js'
 import {
-  loadEnabledOrigins, loadLog, loadSettings, loadTabState, logKey, normalizeServer, originOf, originPattern, saveTabState,
+  loadEnabledOrigins, loadLog, loadSettings, loadSite, loadTabState, logKey, normalizeServer, originOf, originPattern, saveTabState,
   setOriginEnabled, tabKey
 } from './shared/storage.js'
-import type { BackgroundMessage, ContentMessage, ExtEvent, PanelMessage, Reply, TabCommand, TabStatus } from './shared/types.js'
+import type { BackgroundMessage, ContentMessage, ExtEvent, PanelMessage, Reply, TabCommand, TabState, TabStatus } from './shared/types.js'
 
 // Chrome's own openPanelOnActionClick opens the panel without granting activeTab, so the panel could not see which site
 // it is on, nor offer to enable it. A click handled here grants it. (The setting is stored, hence the explicit false.)
@@ -68,8 +68,29 @@ async function toTab<T>(tabId: number, command: TabCommand): Promise<T> {
   return reply.data as T
 }
 
+async function setPlaying(tabId: number, playing: TabState['playing']): Promise<void> {
+  await saveTabState(tabId, { ...(await loadTabState(tabId)), playing })
+}
+
+/** Plays a recorded goal, on the page where it was recorded: that page is opened first when the tab is elsewhere. */
+async function play(tabId: number, goalId: string): Promise<unknown> {
+  const url = new URL((await chrome.tabs.get(tabId)).url ?? '')
+  const goal = (await loadSite(url.origin)).goals.find(g => g.id === goalId)
+  if (!goal?.steps.length) throw new Error('This goal has no recorded steps to play. Record it again.')
+  await setPlaying(tabId, { goalId, index: 0 })
+  const start = new URL(goal.steps[0].route || '/', url.origin)
+  if (start.origin === url.origin && start.pathname + start.search !== url.pathname + url.search) {
+    // The content script of the new page asks for the tab state and starts playing.
+    await chrome.tabs.update(tabId, { url: start.href })
+    return null
+  }
+  return toTab(tabId, { cmd: 'play', goalId })
+}
+
 async function command(tabId: number, c: TabCommand): Promise<unknown> {
   await ensureInjected(tabId)
+  if (c.cmd === 'play') return play(tabId, c.goalId)
+  if (c.cmd === 'startTour' || c.cmd === 'stopTour') await setPlaying(tabId, null)
   if (c.cmd === 'launcher' || c.cmd === 'recordGoal') {
     const state = await loadTabState(tabId)
     if (c.cmd === 'launcher') state.launcher = c.on
@@ -99,7 +120,7 @@ async function handle(msg: BackgroundMessage, sender: chrome.runtime.MessageSend
     }
     case 'disable': {
       await setOriginEnabled(msg.origin, false)
-      await saveTabState(msg.tabId, { launcher: false, recording: false })
+      await saveTabState(msg.tabId, { launcher: false, recording: false, playing: null })
       try { await toTab(msg.tabId, { cmd: 'destroy' }) } catch { /* not injected */ }
       return null
     }
@@ -107,12 +128,14 @@ async function handle(msg: BackgroundMessage, sender: chrome.runtime.MessageSend
       return command(msg.tabId, msg.command)
     case 'hello': {
       const tabId = sender.tab?.id
-      return tabId == null ? { launcher: false, recording: false } : loadTabState(tabId)
+      return tabId == null ? { launcher: false, recording: false, playing: null } : loadTabState(tabId)
     }
     case 'event': {
       const tabId = sender.tab?.id
       if (tabId != null) {
         logEvent(tabId, msg.event)
+        if (msg.event.kind === 'play:progress') await setPlaying(tabId, { goalId: msg.event.goalId, index: msg.event.index })
+        if (msg.event.kind === 'play:end') await setPlaying(tabId, null)
         if (msg.event.kind === 'record:end') {
           const state = await loadTabState(tabId)
           await saveTabState(tabId, { ...state, recording: false })
