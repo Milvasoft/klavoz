@@ -111,7 +111,13 @@ klavoz.mountShowMe(document.querySelector('#chat-actions'), () => input.value)
 
 - **Goal reached.** Call `klavoz.goalReached()` after the save succeeds, so the tour ends and the stats count it.
 
-## 5. Measure
+## 5. Limit what a copied key can spend
+
+The server limits model requests per client and per key out of the box. Set `limits.perKeyPerDay` to what you expect,
+`allowedOrigins` to your app, and `trustProxy` when a reverse proxy is in front. See the
+[server README](../packages/server/README.md#limits).
+
+## 6. Measure
 
 Every step is logged with screen time, model time, element count, tokens and cost. `GET /v1/tour/stats` (admin key)
 gives per-mode completion rate, average step time, tokens and cost. In the browser:

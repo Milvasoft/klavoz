@@ -1,5 +1,7 @@
 import { chatInstructions, cut, parseStep, showMeTool, tourInput, tourInstructions } from '@klavoz/protocol'
 import type { AppKnowledge, ChatEvent, ModelOption, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
+import { RateLimiter, forwardedIp } from './limits.js'
+import type { LimitOptions } from './limits.js'
 import { buildModels, buildProviders, costOf, resolveModel } from './models.js'
 import type { ProviderOptions, ResolvedModel } from './models.js'
 import type { Completion, KlavozProvider } from './providers/types.js'
@@ -23,8 +25,15 @@ export interface KlavozServerOptions {
   tourModel?: string
   /** No keys: open (development). A public key allows config, tour and chat; an admin key also stats. */
   keys?: { public?: string[]; admin?: string[] }
-  /** Default '*'. */
+  /** Default '*'. Add 'chrome-extension://*' to let the Klavoz Chrome extension in. */
   allowedOrigins?: string[] | '*'
+  /** Limits on the requests that call a model; on by default. false turns them all off. Admin keys are not limited. */
+  limits?: LimitOptions | false
+  /**
+   * Behind a reverse proxy: how many proxies to trust for X-Forwarded-For (true is 1). Without it the address of the
+   * connection is used, which behind a proxy is the proxy itself, so all users would share one limit.
+   */
+  trustProxy?: boolean | number
   /** Keeps the stats in this JSON file (read at start, written a second after a change). */
   statsFile?: string
   /** Server-side names from the user's own data, merged with the browser's. */
@@ -35,16 +44,23 @@ export interface KlavozServerOptions {
   basePath?: string
 }
 
+export interface RequestInfo {
+  /** Address of the connection. */
+  ip?: string | null
+}
+
 export interface KlavozServer {
-  /** A standard fetch handler. */
-  fetch(request: Request): Promise<Response>
+  /** A standard fetch handler. Pass the client's address when the platform gives it, for the per-client limits. */
+  fetch(request: Request, info?: RequestInfo): Promise<Response>
   stats(): TourStats[]
   config(): ServerConfig
   /** Writes the stats file now (call before exit). */
   flush(): Promise<void>
 }
 
-const STEP_MAX_TOKENS = 600
+// Thinking counts toward these limits, so they leave room for it; the answers themselves are short.
+const STEP_MAX_TOKENS = 2000
+const CHAT_MAX_TOKENS = 4096
 const STEP_TIMEOUT_MS = 60_000
 
 export function createKlavozServer(options: KlavozServerOptions = {}): KlavozServer {
@@ -91,30 +107,55 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
   const open = !publicKeys.length && !adminKeys.length
   const origins = options.allowedOrigins ?? '*'
 
+  const listed = (origin: string) => origins === '*' || origins.includes(origin) ||
+    (origin.startsWith('chrome-extension://') && origins.includes('chrome-extension://*'))
+
   function corsHeaders(request: Request): Record<string, string> {
     const origin = request.headers.get('origin')
     const h: Record<string, string> = {}
     if (origins === '*') h['access-control-allow-origin'] = '*'
     else {
       h.vary = 'Origin'
-      if (origin && origins.includes(origin)) h['access-control-allow-origin'] = origin
+      if (origin && listed(origin)) h['access-control-allow-origin'] = origin
     }
     return h
   }
 
   const originAllowed = (request: Request) => {
     const origin = request.headers.get('origin')
-    return origins === '*' || !origin || origins.includes(origin)
+    return origins === '*' || !origin || listed(origin)
   }
 
   function access(request: Request, url: URL): 'none' | 'public' | 'admin' {
     if (open) return 'admin'
-    const header = request.headers.get('authorization') ?? ''
-    const key = /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, '').trim() : (url.searchParams.get('key') ?? '')
+    const key = keyOf(request, url)
     if (!key) return 'none'
     if (adminKeys.some(k => same(k, key))) return 'admin'
     if (publicKeys.some(k => same(k, key))) return 'public'
     return 'none'
+  }
+
+  const limiter = options.limits === false ? null : new RateLimiter(options.limits)
+  const hops = options.trustProxy === true ? 1 : Math.max(0, Math.floor(Number(options.trustProxy) || 0))
+  let warnedNoIp = false
+
+  /** A 429 when the client or the key used up its limit. */
+  function limited(request: Request, url: URL, info?: RequestInfo): Response | null {
+    if (!limiter) return null
+    const key = open ? '' : keyOf(request, url)
+    if (key && adminKeys.some(k => same(k, key))) return null
+    const ip = (hops ? forwardedIp(request.headers.get('x-forwarded-for'), hops) : null) ?? info?.ip ?? null
+    if (!ip && !warnedNoIp) {
+      warnedNoIp = true
+      warn('Klavoz: the client address is unknown, so only the per-key limit applies. Pass fetch(request, { ip }) or set trustProxy.')
+    }
+    const hit = limiter.take(key, ip)
+    if (!hit) return null
+    logger.warn(`Klavoz: request stopped by the ${hit.scope === 'key' ? 'daily limit of the key' : `limit per client and ${hit.scope}`}`)
+    const r = json(429, { error: hit.scope === 'minute' ? 'Too many requests. Wait a moment and try again.' : 'The daily limit is reached. Try again later.' })
+    r.headers.set('retry-after', String(hit.retryAfter))
+    r.headers.set('access-control-expose-headers', 'Retry-After')
+    return r
   }
 
   function resolve(id: string): ResolvedModel {
@@ -144,7 +185,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     const system = tourInstructions(knowledge)
     const prompt = tourInput(withData, knowledge)
     const call = () => provider.complete({
-      model, system, prompt, maxTokens: STEP_MAX_TOKENS, temperature: 0, json: true,
+      model, system, prompt, maxTokens: STEP_MAX_TOKENS, temperature: 0, effort: 'low', json: true,
       tour: withData, knowledge, signal: timeout(request.signal, STEP_TIMEOUT_MS)
     })
 
@@ -249,7 +290,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
           try {
             for await (const chunk of provider.stream({
               model, system, messages: body.messages, tools: allowTours ? [showMeTool] : undefined,
-              temperature: body.settings?.temperature, maxTokens: body.settings?.maxTokens ?? 1024, signal: abort.signal
+              temperature: body.settings?.temperature, maxTokens: body.settings?.maxTokens ?? CHAT_MAX_TOKENS, signal: abort.signal
             })) {
               if (closed) break
               if (chunk.type === 'delta') { if (!tool && chunk.text) send({ type: 'delta', text: chunk.text }) }
@@ -302,7 +343,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     })
   }
 
-  async function handle(request: Request): Promise<Response> {
+  async function handle(request: Request, info?: RequestInfo): Promise<Response> {
     const url = new URL(request.url)
     const cors = corsHeaders(request)
     const withCors = (r: Response) => {
@@ -357,6 +398,11 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
       if (route.need === 'admin' && level !== 'admin') return withCors(json(403, { error: 'An admin key is required.' }))
     }
 
+    if (path === '/v1/tour/next' || path === '/v1/chat') {
+      const stopped = limited(request, url, info)
+      if (stopped) return withCors(stopped)
+    }
+
     try {
       switch (path) {
         case '/health': return withCors(json(200, { ok: true }))
@@ -390,6 +436,12 @@ function normalizeBase(base?: string): string {
   const b = (base ?? '').trim().replace(/\/+$/, '')
   if (!b) return ''
   return b.startsWith('/') ? b : `/${b}`
+}
+
+/** The key a request carries, in the Authorization header or ?key=. */
+function keyOf(request: Request, url: URL): string {
+  const header = request.headers.get('authorization') ?? ''
+  return /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, '').trim() : (url.searchParams.get('key') ?? '')
 }
 
 /** Compares without stopping at the first different character. */

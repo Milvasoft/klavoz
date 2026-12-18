@@ -131,3 +131,13 @@ describe('wrapping labels', () => {
     expect(json).not.toContain('secret')
   })
 })
+
+describe('placeholders', () => {
+  it('are named as placeholders, and only while the field is empty', () => {
+    document.body.innerHTML = '<main><label>Amount<input type="number" placeholder="0"></label></main>'
+    const label = () => readScreen('untagged').screen.elements[0].label
+    expect(label()).toBe('Amount (empty, placeholder "0")')
+    document.querySelector('input')!.value = '5000'
+    expect(label()).toBe('Amount (filled)')
+  })
+})

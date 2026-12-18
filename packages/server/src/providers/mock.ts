@@ -76,7 +76,7 @@ export function mockStep(request: TourNextRequest, knowledge?: AppKnowledge | nu
 
   const unmet = (screen.unmet ?? []).filter(u => u?.trim())
   if (unmet.length) {
-    const empty = elements.find(e => /^(input|textarea)/i.test(e.role) && /\(empty\)/i.test(e.label))
+    const empty = elements.find(e => /^(input|textarea)/i.test(e.role) && /\(empty\b/i.test(e.label))
     if (empty) {
       const label = clean(empty.label)
       return { target: empty.id, text: turkish ? `${label} alanını doldur.` : `Fill in ${label}.`, waitFor: 'input', done: false }
@@ -142,7 +142,7 @@ export function mockStep(request: TourNextRequest, knowledge?: AppKnowledge | nu
 
 const isButton = (e: ScreenElement) => /^(button|menuitem|tab|link)/i.test(e.role)
 
-const clean = (label: string) => label.replace(/\((empty|filled)\)/gi, '').replace(/\s+/g, ' ').trim()
+const clean = (label: string) => label.replace(/\((empty|filled)[^)]*\)/gi, '').replace(/\s+/g, ' ').trim()
 
 export function looksTurkish(text: string): boolean {
   return /[çğıöşüÇĞİÖŞÜ]/.test(text) || /nas[ıi]l/i.test(text)

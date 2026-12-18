@@ -58,12 +58,13 @@ export function buildModels(given: ModelOption[] | undefined, providers: Map<str
     const [provider, model] = split(m?.id ?? '')
     if (!provider || !model) { warn(`Klavoz: skipped the model "${m?.id ?? ''}" (ids are provider/model).`); continue }
     if (!providers.has(provider)) { warn(`Klavoz: skipped the model ${m.id}: the provider "${provider}" is not configured.`); continue }
-    add({ id: m.id, label: m.label || model, provider, ...(validPrice(m.price) ? { price: { input: m.price!.input, output: m.price!.output } } : {}) })
+    const fixed = m.temperature === false || (provider === 'anthropic' && ANTHROPIC_DEFAULTS.some(([id]) => id === model))
+    add({ id: m.id, label: m.label || model, provider, ...(fixed ? { temperature: false as const } : {}), ...(validPrice(m.price) ? { price: { input: m.price!.input, output: m.price!.output } } : {}) })
   }
   if (models.length) return models
 
   for (const name of providers.keys()) {
-    if (name === 'anthropic') for (const [id, label] of ANTHROPIC_DEFAULTS) add({ id: `anthropic/${id}`, label, provider: 'anthropic' })
+    if (name === 'anthropic') for (const [id, label] of ANTHROPIC_DEFAULTS) add({ id: `anthropic/${id}`, label, provider: 'anthropic', temperature: false })
     else if (name === 'mock') add({ id: 'mock/mock', label: 'Mock (no model)', provider: 'mock' })
     else warn(`Klavoz: the provider "${name}" has no models; list them in models (ids like ${name}/<model>).`)
   }

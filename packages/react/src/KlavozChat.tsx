@@ -291,6 +291,7 @@ interface SettingsProps {
 function Settings({ labels: L, models, defaultModel, settings, onSettings, mode, onMode, onClear }: SettingsProps) {
   const fallback = models.find(m => m.id === defaultModel)?.label ?? defaultModel
   const temperature = settings.temperature ?? 0.7
+  const hasTemperature = models.find(m => m.id === (settings.model ?? defaultModel))?.temperature !== false
   return (
     <div className="klz-settings">
       <label className="klz-field">
@@ -300,10 +301,10 @@ function Settings({ labels: L, models, defaultModel, settings, onSettings, mode,
           {models.map(m => <option key={m.id} value={m.id}>{m.label}{price(m)}</option>)}
         </select>
       </label>
-      <label className="klz-field">
+      {hasTemperature && <label className="klz-field">
         <span className="klz-field-row"><span>{L.temperature}</span><span>{settings.temperature == null ? '–' : temperature.toFixed(1)}</span></span>
         <input type="range" min={0} max={1} step={0.1} value={temperature} onChange={e => onSettings({ ...settings, temperature: Number(e.target.value) })} />
-      </label>
+      </label>}
       <label className="klz-field">
         {L.maxTokens}
         <input

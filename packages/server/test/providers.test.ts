@@ -116,3 +116,42 @@ describe('openai', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({ response_format: { type: 'json_object' }, max_tokens: 600, temperature: 0 })
   })
 })
+
+describe('settings a model refuses', () => {
+  const refusing = (words: string) => vi.fn(async (_u: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string)
+    const bad = words.split(',').find(w => w in body)
+    return bad
+      ? new Response(JSON.stringify({ error: { message: `\`${bad}\` is deprecated for this model.` } }), { status: 400 })
+      : new Response(JSON.stringify({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{}' }], choices: [{ message: { content: '{}' } }] }))
+  })
+  const ask = { model: 'm', system: 's', prompt: 'p', maxTokens: 10, temperature: 0, effort: 'low' as const }
+
+  it('are dropped once and remembered for the model', async () => {
+    const fetch = refusing('temperature,output_config')
+    vi.stubGlobal('fetch', fetch)
+    const p = anthropicProvider({ apiKey: 'k' })
+    expect((await p.complete(ask)).text).toBe('{}')
+    expect(fetch).toHaveBeenCalledTimes(3)
+    await p.complete(ask)
+    expect(fetch).toHaveBeenCalledTimes(4)
+    await p.complete({ ...ask, model: 'other' })
+    expect(fetch).toHaveBeenCalledTimes(7)
+  })
+  it('work the same on OpenAI', async () => {
+    const fetch = refusing('temperature,reasoning_effort')
+    vi.stubGlobal('fetch', fetch)
+    expect((await openaiProvider({ apiKey: 'k' }).complete(ask)).text).toBe('{}')
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+  it('other errors are not repeated', async () => {
+    const fetch = vi.fn(async () => new Response('{"error":{"message":"messages: too long"}}', { status: 400 }))
+    vi.stubGlobal('fetch', fetch)
+    await expect(anthropicProvider({ apiKey: 'k' }).complete(ask)).rejects.toThrow(/too long/)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+  it('a refusal in the chat is an error, not an empty answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal' }, usage: { output_tokens: 1 } })])))
+    await expect(collect(anthropicProvider({ apiKey: 'k' }).stream({ model: 'm', system: '', messages: [{ role: 'user', content: 'x' }] }))).rejects.toThrow(/declined/)
+  })
+})

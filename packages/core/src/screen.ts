@@ -103,9 +103,22 @@ const labelOf = (el: Element): string => {
   // A field's value is the user's own text: only its placeholder and label are read. A select's options are not read.
   const text = isField ? '' : textOf(el)
   const wrapText = isField && wrapping ? labelText(wrapping) : ''
-  const placeholder = el.getAttribute('placeholder')
-  const parts = [aria, byId, forLabel, wrapText, text, placeholder, el.getAttribute('title')].map(p => clean(p, 80)).filter(Boolean)
+  const parts = [aria, byId, forLabel, wrapText, text, el.getAttribute('title')].map(p => clean(p, 80)).filter(Boolean)
   return [...new Set(parts)].join(' · ').slice(0, 120)
+}
+
+/**
+ * The label with the fill state. A placeholder is named as one and only while it shows: next to "filled", a placeholder
+ * such as "0" reads as the field's value.
+ */
+const withFill = (el: Element, label: string): string => {
+  const fill = fillState(el)
+  const placeholder = clean(el.getAttribute('placeholder'), 80)
+  if (!fill) return label || placeholder
+  // A field that only a placeholder names keeps it as its name.
+  const name = label || placeholder
+  const hint = label && placeholder && placeholder !== label && fill === 'empty' ? `, placeholder "${placeholder}"` : ''
+  return `${name ? `${name} ` : ''}(${fill}${hint})`
 }
 
 /** Whether a field holds something, never what. */
@@ -163,9 +176,7 @@ export function readScreen(mode: 'tagged' | 'untagged' | 'auto', options: ReadSc
   const limit = resolved === 'untagged' ? MAX_UNTAGGED : MAX_ELEMENTS
   for (const el of found) {
     if (elements.length >= limit) break
-    let label = labelOf(el)
-    const fill = fillState(el)
-    if (fill) label = label ? `${label} (${fill})` : `(${fill})`
+    const label = withFill(el, labelOf(el))
     const scope = el.closest('[data-tour-scope]')
     const tour = el.getAttribute('data-tour') || (scope ? `${scope.getAttribute('data-tour-scope')}.field` : null)
     if (!label && !tour) continue

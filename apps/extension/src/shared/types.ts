@@ -138,6 +138,9 @@ export type BackgroundMessage =
   | { type: 'event'; event: ExtEvent }
   | { type: 'clearLog'; tabId: number }
 
+/** From the background to the side panel: the toolbar button was clicked, so the tab's address can be read now. */
+export interface PanelMessage { type: 'panel:refresh' }
+
 /** Messages to a content script (tabs.sendMessage). */
 export interface ContentMessage { type: 'command'; command: TabCommand }
 

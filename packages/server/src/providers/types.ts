@@ -10,6 +10,8 @@ export interface CompleteRequest {
   prompt: string
   maxTokens: number
   temperature?: number
+  /** How much a thinking model should think, where the provider supports it: a tour step needs a quick answer. */
+  effort?: 'low' | 'medium' | 'high'
   /** Ask for a JSON object answer where the provider supports it. */
   json?: boolean
   signal?: AbortSignal
@@ -140,3 +142,35 @@ export function toolInput(text: string): Record<string, unknown> {
 }
 
 export const num = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? v : null
+
+/** Settings some models refuse, and how their error names them. */
+const OPTIONAL: Array<[field: string, named: RegExp]> = [
+  ['temperature', /temperature/i],
+  ['output_config', /output_config|effort/i],
+  ['reasoning_effort', /reasoning_effort|effort/i],
+  ['response_format', /response_format/i]
+]
+
+/**
+ * postJson for models that differ in what they accept: newer ones refuse temperature, older ones refuse effort. A 400 that
+ * names such a setting is sent again without it, and the model is remembered, so only the first call pays for it.
+ */
+export function adaptivePost(provider: string, url: () => string, headers: () => Record<string, string>) {
+  const refused = new Map<string, Set<string>>()
+  return async (body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> => {
+    const model = String(body.model)
+    const known = refused.get(model) ?? new Set<string>()
+    const send = { ...body }
+    for (const field of known) delete send[field]
+    for (;;) {
+      try { return await postJson(provider, url(), headers(), send, signal) } catch (e) {
+        if (!(e instanceof ProviderError) || e.status !== 400) throw e
+        const field = OPTIONAL.find(([f, named]) => f in send && named.test(e.message))?.[0]
+        if (!field) throw e
+        delete send[field]
+        known.add(field)
+        refused.set(model, known)
+      }
+    }
+  }
+}

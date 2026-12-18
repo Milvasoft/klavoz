@@ -108,6 +108,8 @@ export interface ModelOption {
   provider: string
   /** USD per million tokens. */
   price?: { input: number; output: number }
+  /** false: the model has no temperature setting, so the chat does not show one. */
+  temperature?: false
 }
 
 export interface ServerConfig {

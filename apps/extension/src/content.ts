@@ -31,6 +31,12 @@ function emit(event: ExtEvent): void {
 }
 
 async function main(): Promise<void> {
+  // Listening starts before anything is awaited: the background sends its first command right after injecting this
+  // script, and the command waits here until the setup below is done.
+  let setUp!: () => void
+  const ready = new Promise<void>(resolve => { setUp = resolve })
+  chrome.runtime.onMessage.addListener(onMessage)
+
   const origin = location.origin
   let settings: Settings = await loadSettings()
   let instance: KlavozInstance | null = null
@@ -193,14 +199,12 @@ async function main(): Promise<void> {
 
   function onMessage(msg: ContentMessage, _sender: chrome.runtime.MessageSender, sendResponse: (r: Reply) => void): boolean {
     if (msg?.type !== 'command') return false
-    handle(msg.command).then(
+    ready.then(() => handle(msg.command)).then(
       data => sendResponse({ ok: true, data }),
       (err: unknown) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) })
     )
     return true
   }
-  chrome.runtime.onMessage.addListener(onMessage)
-
   function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
     if (area === 'local' && siteKey(origin) in changes) void applySite()
     if (area === 'sync' && isSettingsChange(changes)) {
@@ -219,5 +223,6 @@ async function main(): Promise<void> {
     if (state.data.recording) picker.start('goal')
   }
   createInstance()
+  setUp()
   emit({ kind: 'ready', url: location.href, klavoz: !!instance, error: createError })
 }

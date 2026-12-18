@@ -9,9 +9,17 @@ import {
   loadEnabledOrigins, loadLog, loadSettings, loadTabState, logKey, normalizeServer, originOf, originPattern, saveTabState,
   setOriginEnabled, tabKey
 } from './shared/storage.js'
-import type { BackgroundMessage, ContentMessage, ExtEvent, Reply, TabCommand, TabStatus } from './shared/types.js'
+import type { BackgroundMessage, ContentMessage, ExtEvent, PanelMessage, Reply, TabCommand, TabStatus } from './shared/types.js'
 
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => { /* older Chrome */ })
+// Chrome's own openPanelOnActionClick opens the panel without granting activeTab, so the panel could not see which site
+// it is on, nor offer to enable it. A click handled here grants it. (The setting is stored, hence the explicit false.)
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => { /* older Chrome */ })
+chrome.action.onClicked.addListener(tab => {
+  // open() must run inside the click, before anything is awaited.
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch(err => console.warn('[klavoz] side panel:', errorText(err)))
+  // A panel that is already open reads the tab again, now that it may.
+  chrome.runtime.sendMessage({ type: 'panel:refresh' } satisfies PanelMessage).catch(() => { /* the panel is closed */ })
+})
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 

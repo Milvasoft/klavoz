@@ -14,7 +14,7 @@ export function toNodeHandler(server: KlavozServer) {
     try {
       const abort = new AbortController()
       res.on('close', () => { if (!res.writableFinished) abort.abort() })
-      const response = await server.fetch(toRequest(req, abort.signal))
+      const response = await server.fetch(toRequest(req, abort.signal), { ip: req.socket.remoteAddress })
       await send(response, res, abort)
     } catch (e) {
       if (next) return next(e)

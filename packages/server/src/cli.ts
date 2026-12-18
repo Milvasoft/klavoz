@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import type { AppKnowledge, ModelOption } from '@klavoz/protocol'
 import { createKlavozServer } from './server.js'
 import type { KlavozServerOptions } from './server.js'
+import type { LimitOptions } from './limits.js'
 import type { ProviderOptions } from './models.js'
 import { serve } from './node.js'
 
@@ -18,16 +19,20 @@ interface ConfigFile {
   allowedOrigins?: string[] | '*'
   basePath?: string
   statsFile?: string
+  limits?: LimitOptions | false
+  trustProxy?: boolean | number
 }
 
 const HELP = `klavoz-server: the Klavoz tour and chat server
 
 Usage: klavoz-server [--config klavoz.config.json] [--port 8787] [--host 0.0.0.0]
 
-Config file (default ./klavoz.config.json): app, goals, models, defaultModel, tourModel, keys, allowedOrigins, basePath, statsFile.
+Config file (default ./klavoz.config.json): app, goals, models, defaultModel, tourModel, keys, allowedOrigins, basePath, statsFile,
+limits (perMinute, perDay, perKeyPerDay), trustProxy.
 Environment: ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, OPENAI_API_KEY, OPENAI_BASE_URL, KLAVOZ_COMPATIBLE_URL,
 KLAVOZ_COMPATIBLE_NAME (default ollama), KLAVOZ_COMPATIBLE_KEY, KLAVOZ_PUBLIC_KEYS, KLAVOZ_ADMIN_KEYS (comma separated),
-KLAVOZ_MOCK=1, KLAVOZ_PORT, KLAVOZ_HOST, KLAVOZ_STATS_FILE.`
+KLAVOZ_MOCK=1, KLAVOZ_PORT, KLAVOZ_HOST, KLAVOZ_STATS_FILE,
+KLAVOZ_LIMIT_PER_MINUTE, KLAVOZ_LIMIT_PER_DAY, KLAVOZ_LIMIT_PER_KEY_PER_DAY (0 is off), KLAVOZ_TRUST_PROXY (number of proxies).`
 
 function arg(name: string): string | undefined {
   const argv = process.argv.slice(2)
@@ -82,7 +87,24 @@ async function main() {
     admin: [...(config.keys?.admin ?? []), ...list(env('KLAVOZ_ADMIN_KEYS'))]
   }
 
+  const number = (name: string) => {
+    const v = env(name)
+    if (v === undefined) return undefined
+    if (!/^\d+$/.test(v)) fail(`${name} must be a whole number, not ${v}`)
+    return Number(v)
+  }
+  const fromEnv: LimitOptions = {}
+  const perMinute = number('KLAVOZ_LIMIT_PER_MINUTE')
+  const perDay = number('KLAVOZ_LIMIT_PER_DAY')
+  const perKeyPerDay = number('KLAVOZ_LIMIT_PER_KEY_PER_DAY')
+  if (perMinute !== undefined) fromEnv.perMinute = perMinute
+  if (perDay !== undefined) fromEnv.perDay = perDay
+  if (perKeyPerDay !== undefined) fromEnv.perKeyPerDay = perKeyPerDay
+  const limits = config.limits === false && !Object.keys(fromEnv).length ? false : { ...(config.limits || {}), ...fromEnv }
+
   const options: KlavozServerOptions = {
+    limits,
+    trustProxy: number('KLAVOZ_TRUST_PROXY') ?? config.trustProxy,
     knowledge,
     providers,
     models: config.models,

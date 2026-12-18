@@ -12,9 +12,11 @@ if (process.env.ANTHROPIC_API_KEY) providers.anthropic = { apiKey: process.env.A
 if (process.env.OPENAI_API_KEY) providers.openai = { apiKey: process.env.OPENAI_API_KEY }
 if (!Object.keys(providers).length) providers.mock = true
 
-const server = createKlavozServer({ knowledge, providers })
+// Only this demo and the Klavoz extension may use the server: with a real key, other open pages must not spend it.
+const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173', 'chrome-extension://*']
+const server = createKlavozServer({ knowledge, providers, allowedOrigins })
 const port = Number(process.env.KLAVOZ_PORT || 8787)
-await serve(server, { port })
+await serve(server, { port, host: 'localhost' })
 console.log(`Klavoz server on http://localhost:${port} (${Object.keys(providers).join(', ')})`)
 
 const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite'], { stdio: 'inherit', shell: process.platform === 'win32', cwd: fileURLToPath(new URL('..', import.meta.url)) })

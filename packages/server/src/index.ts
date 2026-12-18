@@ -1,5 +1,6 @@
 export { createKlavozServer } from './server.js'
-export type { KlavozServer, KlavozServerOptions, KlavozLogger } from './server.js'
+export type { KlavozServer, KlavozServerOptions, KlavozLogger, RequestInfo } from './server.js'
+export type { LimitOptions } from './limits.js'
 export type { ProviderOptions } from './models.js'
 export { anthropicProvider } from './providers/anthropic.js'
 export type { AnthropicOptions } from './providers/anthropic.js'

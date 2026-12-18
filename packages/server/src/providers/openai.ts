@@ -1,4 +1,4 @@
-import { ProviderError, num, parseJson, postJson, readSse, toolInput, trimSlash } from './types.js'
+import { ProviderError, adaptivePost, num, parseJson, readSse, toolInput, trimSlash } from './types.js'
 import type { Completion, CompleteRequest, KlavozProvider, StreamChunk, StreamRequest } from './types.js'
 
 export interface OpenAIOptions {
@@ -18,6 +18,7 @@ export function openaiProvider(options: OpenAIOptions = {}): KlavozProvider {
   const maxField = options.maxTokensField ?? (name === 'openai' ? 'max_completion_tokens' : 'max_tokens')
   const headers = (): Record<string, string> => options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}
   const url = `${base}/chat/completions`
+  const post = adaptivePost(name, () => url, headers)
 
   return {
     name,
@@ -29,8 +30,10 @@ export function openaiProvider(options: OpenAIOptions = {}): KlavozProvider {
         [maxField]: request.maxTokens
       }
       if (request.temperature !== undefined) body.temperature = request.temperature
+      // Only OpenAI itself: a compatible server may ignore an unknown field or refuse it in its own words.
+      if (request.effort && name === 'openai') body.reasoning_effort = request.effort
       if (request.json) body.response_format = { type: 'json_object' }
-      const response = await postJson(name, url, headers(), body, request.signal)
+      const response = await post(body, request.signal)
       const answer = await response.json() as {
         choices?: Array<{ message?: { content?: string | null } }>
         usage?: { prompt_tokens?: number; completion_tokens?: number }
@@ -54,7 +57,7 @@ export function openaiProvider(options: OpenAIOptions = {}): KlavozProvider {
       }
       if (request.temperature !== undefined) body.temperature = request.temperature
       if (request.tools?.length) body.tools = request.tools.map(t => t.openai)
-      const response = await postJson(name, url, headers(), body, request.signal)
+      const response = await post(body, request.signal)
 
       let inputTokens: number | null = null
       let outputTokens: number | null = null

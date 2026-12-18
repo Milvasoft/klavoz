@@ -7,7 +7,7 @@ import {
   saveAdminKey, saveSettings, saveSite, siteKey
 } from '../shared/storage.js'
 import type {
-  BackgroundMessage, ExtEvent, GoalRecording, RecordedStep, Reply, Settings, SiteData, TabCommand, TabStatus, TourLog
+  BackgroundMessage, ExtEvent, GoalRecording, PanelMessage, RecordedStep, Reply, Settings, SiteData, TabCommand, TabStatus, TourLog
 } from '../shared/types.js'
 import { DEFAULT_SETTINGS } from '../shared/types.js'
 
@@ -109,14 +109,17 @@ document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach(b => b.addE
 
 function renderSite(): void {
   const dot = $('site-dot')
-  $('site-origin').textContent = state.origin ?? 'Not a web page'
+  // Without access to the tab Chrome hides its address: not the same as a page Klavoz cannot run on.
+  $('site-origin').textContent = state.origin ?? (state.url ? 'Not a web page' : 'Site not read yet')
   $('site-pill').title = state.url
   dot.className = `dot ${state.enabled ? (state.status?.klavoz ? 'on' : 'warn') : ''}`
   const info = $('site-info')
   const enable = $<HTMLButtonElement>('enable')
   const disable = $<HTMLButtonElement>('disable')
   if (!state.origin) {
-    info.textContent = 'Open your app (an http or https page) in this tab.'
+    info.textContent = state.url
+      ? 'Open your app (an http or https page) in this tab.'
+      : 'Open your app in this tab, then click the Klavoz button in the Chrome toolbar so the panel can see which site it is.'
     enable.hidden = true
     disable.hidden = true
     return
@@ -711,7 +714,11 @@ $('stats-load').addEventListener('click', () => {
 
 // ---------- events ----------
 
-chrome.runtime.onMessage.addListener((msg: BackgroundMessage, sender) => {
+chrome.runtime.onMessage.addListener((msg: BackgroundMessage | PanelMessage, sender) => {
+  if (msg?.type === 'panel:refresh') {
+    void refreshTab()
+    return false
+  }
   if (msg?.type !== 'event' || sender.tab?.id !== state.tabId) return false
   const ev = msg.event
   switch (ev.kind) {

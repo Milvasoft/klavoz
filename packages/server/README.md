@@ -22,15 +22,17 @@ Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1
 | Field | What |
 |---|---|
 | `app`, `goals` | What the app is and how to reach common goals (`match` words, `hint`, `doneWhen`). |
-| `models` | Offered models, ids `provider/model`, with an optional `price: { input, output }` in USD per million tokens. No price, no cost. |
+| `models` | Offered models, ids `provider/model`, with an optional `price: { input, output }` in USD per million tokens. No price, no cost. `temperature: false` hides the chat's temperature setting for a model without one (set for the Claude 5.5 models). |
 | `defaultModel`, `tourModel` | Chat default; tour default (a fast one: the first haiku when not set). |
 | `keys` | `{ public: [...], admin: [...] }`. None: everything is open (development). |
-| `allowedOrigins` | `"*"` (default) or a list of origins. |
+| `allowedOrigins` | `"*"` (default) or a list of origins. Add `"chrome-extension://*"` while you use the Klavoz Chrome extension. |
+| `limits`, `trustProxy` | Request limits and the number of reverse proxies in front; see [Limits](#limits). |
 | `basePath`, `statsFile` | Route prefix; JSON file that keeps the tour stats across restarts. |
 
 Environment: `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `KLAVOZ_COMPATIBLE_URL`
 (+ `KLAVOZ_COMPATIBLE_NAME`, default `ollama`, and `KLAVOZ_COMPATIBLE_KEY`), `KLAVOZ_PUBLIC_KEYS`, `KLAVOZ_ADMIN_KEYS`
-(comma separated), `KLAVOZ_MOCK=1`, `KLAVOZ_PORT` (default 8787), `KLAVOZ_HOST`, `KLAVOZ_STATS_FILE`.
+(comma separated), `KLAVOZ_MOCK=1`, `KLAVOZ_PORT` (default 8787), `KLAVOZ_HOST`, `KLAVOZ_STATS_FILE`,
+`KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`.
 
 Without `models`, Anthropic offers `anthropic/claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5`. OpenAI and
 compatible servers need their models listed (`openai/<model>`, `ollama/llama3.1:8b`).
@@ -73,8 +75,7 @@ Hono / Bun / Deno:
 
 ```ts
 app.all('/klavoz/*', c => klavoz.fetch(c.req.raw))   // Hono
-Bun.serve({ fetch: klavoz.fetch })                    // Bun
-Deno.serve(klavoz.fetch)                              // Deno
+// Bun and Deno: see Limits below, to pass the client's address
 ```
 
 Other providers: pass `providers: { custom: { name: provider } }` with your own `KlavozProvider`
@@ -85,6 +86,30 @@ Other providers: pass `providers: { custom: { name: provider } }` with your own 
 A public key (`Authorization: Bearer pk_...`, or `?key=pk_...` for `navigator.sendBeacon`) allows config, tour and
 chat calls; it is fine in a browser, so limit it with `allowedOrigins`. An admin key also reads `/v1/tour/stats`.
 Keep admin keys on the server.
+
+## Limits
+
+Anyone can copy a public key out of the browser, so the requests that call a model (`/v1/tour/next` and `/v1/chat`) are
+limited by default. Past a limit the server answers 429 with `Retry-After`. Admin keys are not limited.
+
+| `limits` | Default | What it bounds |
+|---|---|---|
+| `perMinute` | 60 | One client (IP address; an IPv6 /64) in a minute. |
+| `perDay` | 1000 | One client in a day. |
+| `perKeyPerDay` | 10000 | One public key in a day, from everyone together. The cap on your model bill: set it to what you expect. |
+
+0 turns one off, `limits: false` all of them. An office behind one address shares the client limits. Counters are in
+memory: a restart clears them, and several instances each count on their own.
+
+**Behind a reverse proxy** set `trustProxy: 1` (or the number of proxies), otherwise every user has the proxy's address
+and shares one limit. Leave it unset when clients reach the server directly, or they could make up an address.
+`toNodeHandler` and `serve` pass the connection's address themselves; on other platforms pass it, or only the key's
+limit applies:
+
+```ts
+Bun.serve({ fetch: (req, server) => klavoz.fetch(req, { ip: server.requestIP(req)?.address }) })
+Deno.serve((req, info) => klavoz.fetch(req, { ip: info.remoteAddr.hostname }))
+```
 
 ## Docker
 

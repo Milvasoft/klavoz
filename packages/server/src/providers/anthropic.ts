@@ -1,4 +1,4 @@
-import { ProviderError, env, num, parseJson, postJson, readSse, toolInput, trimSlash } from './types.js'
+import { ProviderError, adaptivePost, env, num, parseJson, readSse, toolInput, trimSlash } from './types.js'
 import type { Completion, CompleteRequest, KlavozProvider, StreamChunk, StreamRequest } from './types.js'
 
 export interface AnthropicOptions {
@@ -12,6 +12,8 @@ export function anthropicProvider(options: AnthropicOptions): KlavozProvider {
   const url = () => `${trimSlash(options.baseUrl ?? env('ANTHROPIC_BASE_URL') ?? 'https://api.anthropic.com')}/v1/messages`
   const headers = () => ({ 'x-api-key': options.apiKey, 'anthropic-version': '2023-06-01' })
 
+  const post = adaptivePost('anthropic', url, headers)
+
   return {
     name: 'anthropic',
 
@@ -23,7 +25,8 @@ export function anthropicProvider(options: AnthropicOptions): KlavozProvider {
         messages: [{ role: 'user', content: request.prompt }]
       }
       if (request.temperature !== undefined) body.temperature = request.temperature
-      const response = await postJson('anthropic', url(), headers(), body, request.signal)
+      if (request.effort) body.output_config = { effort: request.effort }
+      const response = await post(body, request.signal)
       const answer = await response.json() as {
         content?: Array<{ type: string; text?: string }>
         usage?: { input_tokens?: number; output_tokens?: number }
@@ -48,7 +51,7 @@ export function anthropicProvider(options: AnthropicOptions): KlavozProvider {
       }
       if (request.temperature !== undefined) body.temperature = request.temperature
       if (request.tools?.length) body.tools = request.tools.map(t => t.anthropic)
-      const response = await postJson('anthropic', url(), headers(), body, request.signal)
+      const response = await post(body, request.signal)
 
       let inputTokens: number | null = null
       let outputTokens: number | null = null
@@ -85,6 +88,7 @@ export function anthropicProvider(options: AnthropicOptions): KlavozProvider {
           case 'message_delta':
             inputTokens = num(e.usage?.input_tokens) ?? inputTokens
             outputTokens = num(e.usage?.output_tokens) ?? outputTokens
+            if (e.delta?.stop_reason === 'refusal') throw new ProviderError('anthropic: the model declined to answer')
             break
           case 'error':
             throw new ProviderError(`anthropic: ${e.error?.message ?? 'stream error'}`)

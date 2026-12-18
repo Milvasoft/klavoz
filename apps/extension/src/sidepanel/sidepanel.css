@@ -64,6 +64,8 @@ small { color: var(--muted); font-weight: 400; }
 .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
 
 main { padding: 12px; }
+/* The display values below would win over the hidden attribute. */
+[hidden] { display: none !important; }
 .panel { display: flex; flex-direction: column; gap: 12px; }
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
