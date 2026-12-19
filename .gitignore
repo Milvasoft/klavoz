@@ -4,5 +4,6 @@ dist/
 .env
 .env.*
 klavoz.stats.json
+klavoz.data.json
 .claude/
 coverage/

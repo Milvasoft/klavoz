@@ -15,7 +15,8 @@ COPY --from=build /repo/packages/server/package.json ./package.json
 COPY --from=build /repo/packages/server/dist ./dist
 COPY --from=build /repo/packages/protocol/package.json ./node_modules/@klavoz/protocol/package.json
 COPY --from=build /repo/packages/protocol/dist ./node_modules/@klavoz/protocol/dist
-RUN chown node:node /app
+# /app/data is the place for a volume (KLAVOZ_STORE_FILE=/app/data/klavoz.json).
+RUN mkdir data && chown node:node /app data
 USER node
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:${KLAVOZ_PORT}/health || exit 1

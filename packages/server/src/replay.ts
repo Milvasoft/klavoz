@@ -1,5 +1,8 @@
 import { cut, maskPersonal } from '@klavoz/protocol'
 import type { ParsedStep, ScreenElement, TourFinishRequest, TourNextRequest } from '@klavoz/protocol'
+import { hash } from './hash.js'
+import { MemoryReplay } from './replay-data.js'
+import type { Kept, ReplayData, Wording } from './replay-data.js'
 
 export interface ReplayOptions {
   /** Finished tours that must have taken a step before it is shown again without the model. Default 2. */
@@ -8,168 +11,117 @@ export interface ReplayOptions {
   maxAgeDays?: number
 }
 
-/** App versions kept side by side: not everyone has the newest one yet (an app store, an open tab). */
-const MAX_VERSIONS = 3
-const MAX_GOALS = 500
-const MAX_SITUATIONS = 60
 const MAX_WORDINGS = 8
-const MAX_OPEN_TOURS = 5000
 /** Most known questions a new one is compared with. */
 const MAX_KNOWN = 60
 
-interface Wording {
-  text: string
-  /** Words of the text that came from that user's own screen, question or data. */
-  borrowed: string[]
-}
-
-interface Kept {
-  role: string
-  /** The target's data-tour, else its label without its state; null for the closing step. */
-  name: string | null
-  tagged: boolean
-  mark: string
-  waitFor: ParsedStep['waitFor']
-  done: boolean
-  /** The same step as written for different users; each is shown to those who have its borrowed words. */
-  wordings: Wording[]
-  /** Everything on the screen; the closing step needs the same screen again. */
-  screen: string
-  tours: number
-  shown: number
-  failed: number
-  at: number
-}
-
-interface Goal {
-  text: string
-  situations: Map<string, Kept[]>
-}
-
-interface Version {
-  goals: Map<string, Goal>
-  /** Another wording of a known question. */
-  same: Map<string, string>
-}
-
-interface Taken {
-  text: string
-  situation: string
-  route: string
-  step: Kept | null
-  /** The kept step that was shown, when it was one. */
-  replayed: Kept | null
-  failed: boolean
-  done: boolean
-}
-
-interface OpenTour {
-  version: string
-  goal: string
-  words: Set<string>
-  taken: Map<number, Taken>
-}
+export const maxAgeMs = (options: ReplayOptions) => (options.maxAgeDays ?? 30) * 86_400_000
 
 /**
  * Steps of tours that reached their goal, shown again to the next user who asks the same on the same screen, so the model
  * is not asked twice for one answer. It is not a script: every step is checked against the screen the user is on, and
- * anything unexpected goes to the model. Steps belong to the version of the app they were written in. Kept in memory.
+ * anything unexpected goes to the model. Steps belong to the version of the app they were written in.
  */
 export class ReplayStore {
-  private versions = new Map<string, Version>()
-  private tours = new Map<string, OpenTour>()
   private minTours: number
   private maxAge: number
 
-  constructor(options: ReplayOptions = {}, private now: () => number = Date.now) {
+  constructor(options: ReplayOptions = {}, private now: () => number = Date.now, private data: ReplayData = new MemoryReplay()) {
     this.minTours = Math.max(1, Math.floor(options.minTours ?? 2))
-    this.maxAge = (options.maxAgeDays ?? 30) * 86_400_000
+    this.maxAge = maxAgeMs(options)
   }
 
   /** The step to show without the model, or null. Call it for every step, also when it is then written by the model. */
-  find(request: TourNextRequest, scope: string): ParsedStep | null {
+  async find(request: TourNextRequest, scope: string): Promise<ParsedStep | null> {
     if (!request.version || !request.tourId) return null
-    const version = this.version(request.version)
-    let tour = this.tours.get(request.tourId)
+    const situation = await hash(situationOf(request))
+    let tour = await this.data.tour(request.tourId)
     if (!tour) {
       const own = goalKey(request, scope)
-      tour = { version: request.version, goal: version.same.get(own) ?? own, words: new Set(), taken: new Map() }
-      put(this.tours, request.tourId, tour, MAX_OPEN_TOURS)
+      const goal = await this.data.sameAs(request.version, own) ?? own
+      tour = { version: request.version, goal, partial: request.steps.length > 0, words: [], taken: {} }
     }
-    for (const w of inputWords(request)) tour.words.add(w)
+    const taken = tour.taken
+    const all = new Set(tour.words)
+    for (const w of inputWords(request)) all.add(w)
     // The client sends the steps back: what the server did not write itself is the user's own too.
     request.steps.forEach((s, i) => {
-      for (const w of words(`${s.target ?? ''} ${s.text === tour.taken.get(i)?.text ? '' : s.text}`)) tour.words.add(w)
+      for (const w of words(`${s.target ?? ''} ${s.text === taken[i]?.text ? '' : s.text}`)) all.add(w)
     })
+    tour.words = [...all]
 
+    const at = request.steps.length
     const last = request.steps.at(-1)?.outcome ?? null
-    const before = tour.taken.get(request.steps.length - 1)
+    const before = taken[at - 1]
+    let left: string | null = null
     if (last && last !== 'done' && before && !before.failed) {
       before.failed = true
-      if (before.replayed) this.fail(version, tour.goal, before)
+      left = before.replayed
     }
     // The user left the path, or asks about a screen this tour was on before: the model looks at it.
-    if (last && last !== 'done') return null
-    const situation = situationOf(request)
-    for (const [i, t] of tour.taken) if (i !== request.steps.length && t.situation === situation) return null
+    const again = Object.entries(taken).some(([i, t]) => Number(i) !== at && t.situation === situation)
+    const kept = (!last || last === 'done') && !again ? this.usable(await this.data.kept(tour.version, tour.goal, situation))[0] : undefined
+    const shown = kept ? await fitting(kept, request, all) : null
+    if (kept && shown) taken[at] = { text: shown.text, situation, route: routeOf(request), step: null, replayed: kept.id, failed: false, done: kept.done }
 
-    const kept = this.usable(version.goals.get(tour.goal)?.situations.get(situation))[0]
-    if (!kept || (kept.done && kept.screen !== screenOf(request))) return null
-    const wording = kept.wordings.find(x => x.borrowed.every(w => has(tour!.words, w)))
-    if (!wording) return null
-    let target: string | null = null
-    if (kept.name !== null) {
-      const found = request.screen.elements.filter(e => sameTarget(kept, e))
-      if (found.length !== 1) return null
-      target = found[0].id
-    }
-    kept.shown++
-    tour.taken.set(request.steps.length, { text: wording.text, situation, route: routeOf(request), step: kept, replayed: kept, failed: false, done: kept.done })
-    return { target, text: wording.text, waitFor: kept.waitFor, done: kept.done, inventedTarget: false }
+    await Promise.all([
+      this.data.saveTour(request.tourId, tour),
+      this.data.touch(tour.version),
+      left ? this.fail(tour.version, tour.goal, before.situation, left) : null,
+      kept && shown ? this.data.update(tour.version, tour.goal, situation, list => list.map(k => k.id === kept.id ? { ...k, shown: k.shown + 1 } : k)) : null
+    ])
+    return shown
   }
 
   /** Remembers what the model wrote, until the tour ends. */
-  wrote(request: TourNextRequest, step: ParsedStep): void {
-    const tour = this.tours.get(request.tourId)
+  async wrote(request: TourNextRequest, step: ParsedStep): Promise<void> {
+    const situation = await hash(situationOf(request))
+    const screen = await hash(screenOf(request))
+    const tour = await this.data.tour(request.tourId)
     if (!tour) return
+    const own = new Set(tour.words)
     const element = step.target ? request.screen.elements.find(e => e.id === step.target) : undefined
+    const what = {
+      role: element?.role ?? '',
+      name: element ? nameOf(element) : null,
+      tagged: !!element?.tour,
+      mark: element ? markOf(element) : '',
+      waitFor: step.waitFor,
+      done: step.done
+    }
     // A step that only explains says nothing about where to go.
-    const keep = step.done || !!element
-    tour.taken.set(request.steps.length, {
+    const keep = (step.done || !!element) && !tour.partial
+    tour.taken[request.steps.length] = {
       text: step.text,
-      situation: situationOf(request),
+      situation,
       route: routeOf(request),
       replayed: null,
       failed: false,
       done: step.done,
       step: keep
         ? {
-            role: element?.role ?? '',
-            name: element ? nameOf(element) : null,
-            tagged: !!element?.tour,
-            mark: element ? markOf(element) : '',
-            waitFor: step.waitFor,
-            done: step.done,
-            wordings: [{ text: step.text, borrowed: words(step.text).filter(w => has(tour.words, w)) }],
-            screen: screenOf(request),
+            id: await hash(JSON.stringify([...Object.values(what), step.done ? screen : ''])),
+            ...what,
+            wordings: [{ text: step.text, borrowed: words(step.text).filter(w => has(own, w)) }],
+            screen,
             tours: 1,
             shown: 0,
             failed: 0,
             at: this.now()
           }
         : null
-    })
+    }
+    await this.data.saveTour(request.tourId, tour)
   }
 
   /** Keeps the steps of a tour that got there; drops the others. */
-  finish(request: TourFinishRequest): void {
-    const tour = this.tours.get(request.tourId)
+  async finish(request: TourFinishRequest): Promise<void> {
+    const tour = await this.data.tour(request.tourId)
     if (!tour) return
-    this.tours.delete(request.tourId)
-    const taken = [...tour.taken].sort((a, b) => a[0] - b[0]).map(([, t]) => t)
+    await this.data.dropTour(request.tourId)
+    const taken = Object.entries(tour.taken).sort((a, b) => Number(a[0]) - Number(b[0])).map(([, t]) => t)
     const reached = request.goalReached || request.outcome === 'goal' || (request.outcome === 'done' && !!taken.at(-1)?.done)
-    const version = this.versions.get(tour.version)
-    if (!reached || !version) return
+    if (!reached) return
 
     // A tour that came back to a page may have gone the wrong way first; what it did in between is not kept.
     const detour = new Set<number>()
@@ -181,68 +133,70 @@ export class ReplayStore {
         }
       }
     })
-    let goal = version.goals.get(tour.goal)
-    goal ??= { text: tour.goal.slice(tour.goal.indexOf('\n') + 1), situations: new Map() }
-    put(version.goals, tour.goal, goal, MAX_GOALS)
-    const situations = goal.situations
-    taken.forEach((t, i) => {
-      if (!t.step || t.replayed || t.failed || detour.has(i)) return
-      const list = (situations.get(t.situation) ?? []).filter(k => this.fresh(k))
-      const same = list.find(k => k.name === t.step!.name && k.role === t.step!.role && k.mark === t.step!.mark && k.waitFor === t.step!.waitFor && k.done === t.step!.done && (!k.done || k.screen === t.step!.screen))
-      if (same) {
-        same.tours++
-        // The wordings with the least of one user's own words come first: they fit the most others.
-        const key = (w: Wording) => [...w.borrowed].sort().join(' ')
-        const added = t.step.wordings.filter(w => !same.wordings.some(x => key(x) === key(w)))
-        same.wordings = [...same.wordings, ...added].sort((a, b) => a.borrowed.length - b.borrowed.length).slice(0, MAX_WORDINGS)
-      }
-      else list.push(t.step)
-      put(situations, t.situation, list.slice(-5), MAX_SITUATIONS)
-    })
+    for (const [i, { step, failed, situation }] of taken.entries()) {
+      if (!step || failed || detour.has(i)) continue
+      await this.data.update(tour.version, tour.goal, situation, all => {
+        const list = all.filter(k => this.fresh(k))
+        if (!list.some(k => k.id === step.id)) return [...list, step].slice(-5)
+        return list.map(k => k.id === step.id ? { ...k, tours: k.tours + 1, wordings: merge(k.wordings, step.wordings) } : k)
+      })
+    }
   }
 
   /** Known questions a new one may be another wording of; empty when there is nothing to compare. */
-  known(request: TourNextRequest, scope: string): string[] {
-    const version = request.version ? this.versions.get(request.version) : undefined
-    const tour = this.tours.get(request.tourId)
-    if (!version || !tour || request.steps.length || version.same.has(goalKey(request, scope)) || version.goals.has(tour.goal)) return []
+  async known(request: TourNextRequest, scope: string): Promise<string[]> {
+    if (!request.version || request.steps.length) return []
     const prefix = goalKey({ ...request, goal: '' }, scope)
-    return [...version.goals].filter(([key, g]) => key.startsWith(prefix) && g.situations.size).map(([, g]) => g.text).slice(-MAX_KNOWN)
+    const own = goalKey(request, scope)
+    const goals = (await this.data.goals(request.version)).filter(g => g.startsWith(prefix))
+    if (!goals.length || goals.includes(own) || await this.data.sameAs(request.version, own) !== null) return []
+    return goals.map(g => g.slice(prefix.length)).slice(-MAX_KNOWN)
   }
 
   /** The new question asks the same as a known one (null: none of them). */
-  match(request: TourNextRequest, scope: string, text: string | null): void {
-    const version = request.version ? this.versions.get(request.version) : undefined
-    const tour = this.tours.get(request.tourId)
-    if (!version || !tour) return
+  async match(request: TourNextRequest, scope: string, text: string | null): Promise<void> {
+    if (!request.version) return
     const own = goalKey(request, scope)
     const key = text === null ? own : goalKey({ ...request, goal: '' }, scope) + text
-    if (text !== null && !version.goals.has(key)) return
-    put(version.same, own, key, MAX_GOALS * 4)
+    await this.data.setSame(request.version, own, key)
+    const tour = await this.data.tour(request.tourId)
+    if (!tour || tour.goal === key) return
     tour.goal = key
-  }
-
-  private version(name: string): Version {
-    const version = this.versions.get(name) ?? { goals: new Map(), same: new Map() }
-    put(this.versions, name, version, MAX_VERSIONS)
-    return version
+    await this.data.saveTour(request.tourId, tour)
   }
 
   private fresh = (k: Kept) => this.now() - k.at < this.maxAge
 
-  private usable(list: Kept[] | undefined): Kept[] {
-    return (list ?? []).filter(k => k.tours >= this.minTours && this.fresh(k)).sort((a, b) => b.tours - a.tours)
+  private usable(list: Kept[]): Kept[] {
+    return list.filter(k => k.tours >= this.minTours && this.fresh(k)).sort((a, b) => b.tours - a.tours)
   }
 
   /** Users keep leaving this step: it is forgotten, and written anew. */
-  private fail(version: Version, goal: string, taken: Taken): void {
-    const kept = taken.replayed!
-    kept.failed++
-    if (kept.failed < 2 || kept.failed * 3 <= kept.shown) return
-    const situations = version.goals.get(goal)?.situations
-    const list = situations?.get(taken.situation)?.filter(k => k !== kept)
-    if (list) situations!.set(taken.situation, list)
+  private fail(version: string, goal: string, situation: string, id: string): Promise<void> {
+    return this.data.update(version, goal, situation, list => list
+      .map(k => k.id === id ? { ...k, failed: k.failed + 1 } : k)
+      .filter(k => k.id !== id || k.failed < 2 || k.failed * 3 <= k.shown))
   }
+}
+
+/** The kept step for this user's screen, when it fits it. */
+async function fitting(kept: Kept, request: TourNextRequest, own: Set<string>): Promise<ParsedStep | null> {
+  if (kept.done && kept.screen !== await hash(screenOf(request))) return null
+  const wording = kept.wordings.find(x => x.borrowed.every(w => has(own, w)))
+  if (!wording) return null
+  let target: string | null = null
+  if (kept.name !== null) {
+    const found = request.screen.elements.filter(e => sameTarget(kept, e))
+    if (found.length !== 1) return null
+    target = found[0].id
+  }
+  return { target, text: wording.text, waitFor: kept.waitFor, done: kept.done, inventedTarget: false }
+}
+
+/** The wordings with the least of one user's own words come first: they fit the most others. */
+function merge(known: Wording[], added: Wording[]): Wording[] {
+  const key = (w: Wording) => [...w.borrowed].sort().join(' ')
+  return [...known, ...added.filter(w => !known.some(x => key(x) === key(w)))].sort((a, b) => a.borrowed.length - b.borrowed.length).slice(0, MAX_WORDINGS)
 }
 
 const MARK = / \((?:selected|not selected|open|filled|empty|checked|unchecked)\b[^()]*\)$/
@@ -285,11 +239,4 @@ function has(all: Set<string>, word: string): boolean {
 function goalKey(r: TourNextRequest, scope: string): string {
   const goal = words(maskPersonal(cut(r.goal, 300))).join(' ')
   return `${[scope, r.mode, r.locale ?? '', r.hint ?? ''].join('|').replace(/\n/g, ' ')}\n${goal}`
-}
-
-/** Sets an entry as the newest one and drops the oldest past the limit. */
-function put<V>(map: Map<string, V>, key: string, value: V, max: number): void {
-  map.delete(key)
-  map.set(key, value)
-  while (map.size > max) map.delete(map.keys().next().value!)
 }

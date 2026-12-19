@@ -85,7 +85,8 @@ your order-api connection". The extension's recorder writes this manifest by cli
 
 The server keeps the steps of tours that reached their goal, per app version, and shows them to the next user who asks the
 same on the same screen, without the model. Each step is checked against the live screen first; anything unexpected goes to the
-model. In memory, on by default, off without `appVersion`. Details: `packages/server/README.md`, Cost.
+model. On by default, off without `appVersion`; kept in memory, a file or Redis. Details: `packages/server/README.md`, Cost and
+Store.
 
 ## Measurements
 

@@ -127,7 +127,8 @@ your app  ──  question + controls on the screen  ──▶  Klavoz server  �
 ```
 
 It is there to keep your model key out of the app, to know what your app is, to limit requests, to repeat known steps without the
-model, and to count tours and cost. It needs no database.
+model, and to count tours and cost. It needs no database: it keeps what it learned in memory, or if you like in a file, or in Redis for
+several servers ([store](packages/server/README.md#store)).
 
 Describe your app in `klavoz.config.json`:
 

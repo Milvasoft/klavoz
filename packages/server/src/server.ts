@@ -1,13 +1,13 @@
 import { chatInstructions, cut, parseStep, showMeTool, tourInput, tourInstructions } from '@klavoz/protocol'
 import type { AppKnowledge, ChatEvent, ChatMessage, ModelOption, ParsedStep, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
-import { RateLimiter, forwardedIp } from './limits.js'
+import { forwardedIp } from './limits.js'
 import type { LimitOptions } from './limits.js'
 import { buildModels, buildProviders, costOf, resolveModel } from './models.js'
 import type { ProviderOptions, ResolvedModel } from './models.js'
 import type { Completion, KlavozProvider } from './providers/types.js'
-import { ReplayStore } from './replay.js'
 import type { ReplayOptions } from './replay.js'
-import { StatsStore } from './stats.js'
+import { createStore } from './store.js'
+import type { StoreOptions } from './store.js'
 import { HttpError, chatRequest, mergeUserData, readJson, tourFinishRequest, tourNextRequest, userData as cleanUserData } from './validate.js'
 
 export interface KlavozLogger {
@@ -43,6 +43,11 @@ export interface KlavozServerOptions {
   replay?: ReplayOptions | false
   /** Keeps the stats in this JSON file (read at start, written a second after a change). */
   statsFile?: string
+  /**
+   * Where the learned steps, the request limits and the stats are kept: 'memory' (default), { file } to keep them across
+   * restarts, or { redis } to share them between several servers.
+   */
+  store?: StoreOptions
   /** Server-side names from the user's own data, merged with the browser's. */
   userData?: (request: Request) => Promise<Record<string, string[]> | undefined>
   /** Default: console. */
@@ -59,9 +64,10 @@ export interface RequestInfo {
 export interface KlavozServer {
   /** A standard fetch handler. Pass the client's address when the platform gives it, for the per-client limits. */
   fetch(request: Request, info?: RequestInfo): Promise<Response>
+  /** With Redis: what this server knows; GET /v1/tour/stats asks for the numbers of all of them. */
   stats(): TourStats[]
   config(): ServerConfig
-  /** Writes the stats file now (call before exit). */
+  /** Writes what is only in memory to the file or to Redis now (call before exit). */
   flush(): Promise<void>
 }
 
@@ -139,8 +145,8 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     ...(knowledge?.app?.name ? { app: { name: knowledge.app.name } } : {})
   }
 
-  const stats = new StatsStore(options.statsFile, warn)
-  const replay = options.replay === false ? null : new ReplayStore(options.replay)
+  const store = createStore(options.store, options, warn)
+  const { stats, replay, limiter } = store
   const base = normalizeBase(options.basePath)
   const publicKeys = (options.keys?.public ?? []).filter(Boolean)
   const adminKeys = (options.keys?.admin ?? []).filter(Boolean)
@@ -175,12 +181,11 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     return 'none'
   }
 
-  const limiter = options.limits === false ? null : new RateLimiter(options.limits)
   const hops = options.trustProxy === true ? 1 : Math.max(0, Math.floor(Number(options.trustProxy) || 0))
   let warnedNoIp = false
 
   /** A 429 when the client or the key used up its limit. */
-  function limited(request: Request, url: URL, info?: RequestInfo): Response | null {
+  async function limited(request: Request, url: URL, info?: RequestInfo): Promise<Response | null> {
     if (!limiter) return null
     const key = open ? '' : keyOf(request, url)
     if (key && adminKeys.some(k => same(k, key))) return null
@@ -189,7 +194,8 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
       warnedNoIp = true
       warn('Klavoz: the client address is unknown, so only the per-key limit applies. Pass fetch(request, { ip }) or set trustProxy.')
     }
-    const hit = limiter.take(key, ip)
+    await store.ready
+    const hit = await limiter.take(key, ip)
     if (!hit) return null
     logger.warn(`Klavoz: request stopped by the ${hit.scope === 'key' ? 'daily limit of the key' : `limit per client and ${hit.scope}`}`)
     const r = json(429, { error: hit.scope === 'minute' ? 'Too many requests. Wait a moment and try again.' : 'The daily limit is reached. Try again later.' })
@@ -214,15 +220,15 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
 
   async function tourNext(request: Request): Promise<Response> {
     const body = tourNextRequest(await readJson(request))
-    await stats.ready
+    await store.ready
     const mode = body.mode
-    stats.start(body.tourId, mode)
+    await stats.start(body.tourId, mode)
     const { option, provider, model } = resolve(body.model ?? tourModel)
 
     const data = mergeUserData(await serverUserData(request), body.userData)
     const withData = { ...body, ...(data ? { userData: data } : {}) }
 
-    const again = replay?.find(withData, option.id)
+    const again = replay && await store.attempt(() => replay.find(withData, option.id), null)
     if (again) {
       const screenMs = body.screenMs ?? 0
       stats.step(mode, { modelMs: 0, screenMs, inputTokens: 0, outputTokens: 0, cost: 0, failed: false, invented: false, replayed: true })
@@ -242,7 +248,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
 
     // Next to the first step, so it costs the user no time: is this a known question in other words?
     const compare = async (): Promise<Completion | null> => {
-      const known = replay?.known(withData, option.id) ?? []
+      const known = replay ? await store.attempt(() => replay.known(withData, option.id), []) : []
       if (!known.length) return null
       try {
         const answer = await provider.complete({
@@ -250,7 +256,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
           maxTokens: 1000, temperature: 0, effort: 'low', json: true, signal: timeout(request.signal, 10_000)
         })
         const n = /"same"\s*:\s*true/.test(answer.text) ? Number(/"closest"\s*:\s*"?(\d+)/.exec(answer.text)?.[1]) : NaN
-        replay!.match(withData, option.id, known[n - 1] ?? null)
+        await store.attempt(() => replay!.match(withData, option.id, known[n - 1] ?? null), undefined)
         if (known[n - 1]) logger.info(`Tour ${body.tourId} (${mode}): the same question as "${known[n - 1]}"`)
         return answer
       } catch (e) {
@@ -294,7 +300,8 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
 
     if (!step) return json(502, { error: "The model's answer could not be read. Try again." })
 
-    replay?.wrote(withData, step)
+    const written = step
+    if (replay) await store.attempt(() => replay.wrote(withData, written), undefined)
     const result: TourStep = {
       target: step.target,
       text: step.text,
@@ -314,9 +321,9 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
 
   async function tourFinish(request: Request): Promise<Response> {
     const body = tourFinishRequest(await readJson(request))
-    await stats.ready
+    await store.ready
     stats.finish(body.tourId, body.mode, body.goalReached)
-    replay?.finish(body)
+    if (replay) await store.attempt(() => replay.finish(body), undefined)
     logger.info(`Tour ${body.tourId} (${body.mode}) ended: ${body.outcome}, goal reached ${body.goalReached}, ${body.steps} steps`)
     return json(200, { ok: true })
   }
@@ -464,7 +471,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     }
 
     if (path === '/v1/tour/next' || path === '/v1/chat') {
-      const stopped = limited(request, url, info)
+      const stopped = await limited(request, url, info)
       if (stopped) return withCors(stopped)
     }
 
@@ -472,7 +479,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
       switch (path) {
         case '/health': return withCors(json(200, { ok: true }))
         case '/v1/config': return withCors(json(200, serverConfig))
-        case '/v1/tour/stats': await stats.ready; return withCors(json(200, stats.snapshot()))
+        case '/v1/tour/stats': await store.ready; await stats.refresh(); return withCors(json(200, stats.snapshot()))
         case '/v1/tour/next': return withCors(await tourNext(request))
         case '/v1/tour/finish': return withCors(await tourFinish(request))
         case '/v1/chat': return withCors(await chat(request, cors))
@@ -489,7 +496,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     fetch: handle,
     stats: () => stats.snapshot(),
     config: () => serverConfig,
-    flush: () => stats.flush()
+    flush: () => store.flush()
   }
 }
 

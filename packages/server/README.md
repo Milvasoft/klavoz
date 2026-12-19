@@ -31,11 +31,12 @@ Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1
 | `allowedOrigins` | `"*"` (default) or a list of origins. Add `"chrome-extension://*"` while you use the Klavoz Chrome extension. |
 | `limits`, `trustProxy` | Request limits and the number of reverse proxies in front; see [Limits](#limits). |
 | `replay` | Shows steps that already led others there again, without the model: `{ minTours, maxAgeDays }`, or `false`; see [Cost](#cost). |
-| `basePath`, `statsFile` | Route prefix; JSON file that keeps the tour stats across restarts. |
+| `store` | Where learned steps, limits and stats are kept: `"memory"`, a file or Redis; see [Store](#store). |
+| `basePath`, `statsFile` | Route prefix; JSON file for the tour stats alone, whatever the `store`. |
 
 Environment: the keys [below](#models-and-providers), `KLAVOZ_MODELS`, `KLAVOZ_TOUR_MODEL`, `KLAVOZ_PUBLIC_KEYS`, `KLAVOZ_ADMIN_KEYS`
 (comma separated), `KLAVOZ_MOCK=1`, `KLAVOZ_PORT` (default 8787), `KLAVOZ_HOST`, `KLAVOZ_STATS_FILE`,
-`KLAVOZ_REPLAY=0`, `KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`.
+`KLAVOZ_REPLAY=0`, `KLAVOZ_STORE_FILE`, `KLAVOZ_REDIS_URL`, `KLAVOZ_REDIS_PREFIX`, `KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`.
 
 ## Models and providers
 
@@ -136,7 +137,7 @@ limited by default. Past a limit the server answers 429 with `Retry-After`. Admi
 
 0 turns one off, `limits: false` all of them. An office behind one address shares the client limits, and
 a tour takes about 12 requests a minute per person. Requests from the machine itself (localhost) count only for the key. Counters are in
-memory: a restart clears them, and several instances each count on their own.
+memory unless you choose another [store](#store): a restart clears them, and several instances each count on their own.
 
 **Behind a reverse proxy** set `trustProxy: 1` (or the number of proxies), otherwise every user has the proxy's address
 and shares one limit. Leave it unset when clients reach the server directly, or they could make up an address.
@@ -166,10 +167,37 @@ next user who asks the same on the same screen gets that step at once, without t
 - When the user skips a step or leaves the path, the model takes over. A step that users keep leaving is forgotten.
 - A question in other words, or in another language, is compared with the known ones by the model, once per wording.
 - A text with words from one user's own screen, question or data is shown only to users who have the same words.
-- Steps are written anew after `maxAgeDays` (default 30). They are kept in memory only: a restart clears them, and several
-  instances each learn on their own.
+- Steps are written anew after `maxAgeDays` (default 30). By default a restart clears them, and several instances each learn on
+  their own; a [store](#store) changes that.
 
 Replayed steps have `metrics.replayed`, and `/v1/tour/stats` counts them in `replayed`.
+
+## Store
+
+Where the server keeps the steps it learned to repeat, the counters of the limits and the tour stats. All three are optional ways to run
+it; without a setting it is memory.
+
+| `store` | Environment | After a restart | Several servers |
+|---|---|---|---|
+| `"memory"` (default) | | starts afresh | each on its own |
+| `{ "file": "klavoz.data.json" }` | `KLAVOZ_STORE_FILE` | goes on | not possible: one file per server |
+| `{ "redis": "redis://..." }` | `KLAVOZ_REDIS_URL` | goes on | share everything, also a tour whose steps reach different servers |
+
+**File.** Written a second after a change and at exit. The daily total of each key is in it; counters of clients are not, so no IP address is
+written.
+
+**Redis** (tested with 7; its commands are all in 5 and newer): `redis://:password@host:6379/0`, or `rediss://` for TLS. Put an address with a password in
+the environment, not in the config file. `prefix` (default `klavoz:`) keeps apps apart that share one Redis: give each app its
+own. Everything but the stats expires by itself. While Redis does not answer, tours go on: the model writes every step, and each server
+counts the limits for itself. Nothing is installed for it. For a cluster or sentinel, or a client you already have, pass a function in your
+own server:
+
+```ts
+createKlavozServer({ store: { redis: ([name, ...args]) => ioredis.call(name, ...args), prefix: 'acme:' } })
+```
+
+Both hold the text of learned steps and the questions (masked as everywhere), and Redis also, for up to 6 hours, the words on the screens of
+a tour that is going on. Protect them like a log of your app.
 
 ## Docker
 
@@ -178,6 +206,9 @@ docker build -f packages/server/Dockerfile -t klavoz-server .      # from the re
 docker run -p 8787:8787 -e ANTHROPIC_API_KEY=sk-ant-... \
   -v "$PWD/klavoz.config.json:/app/klavoz.config.json:ro" klavoz-server
 ```
+
+To keep what it learned when the container is replaced, add `-e KLAVOZ_STORE_FILE=/app/data/klavoz.json -v klavoz-data:/app/data`, or
+`-e KLAVOZ_REDIS_URL=redis://...`.
 
 Every tour step logs one line (screen and model ms, elements, tokens, cost, target); stats are kept per screen-reading
 mode (`tagged`, `untagged`).

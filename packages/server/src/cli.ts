@@ -8,6 +8,7 @@ import { createKlavozServer } from './server.js'
 import type { KlavozServerOptions } from './server.js'
 import type { LimitOptions } from './limits.js'
 import type { ReplayOptions } from './replay.js'
+import type { StoreOptions } from './store.js'
 import { providersFromEnv } from './models.js'
 import type { ProviderOptions } from './models.js'
 import { PRESETS } from './providers/presets.js'
@@ -28,6 +29,7 @@ interface ConfigFile {
   allowedOrigins?: string[] | '*'
   basePath?: string
   statsFile?: string
+  store?: StoreOptions
   limits?: LimitOptions | false
   replay?: ReplayOptions | false
   trustProxy?: boolean | number
@@ -43,7 +45,8 @@ check compares the app's map with the data-tour tags in its code, and ends with 
 
 Config file (default ./klavoz.config.json): app, goals, places (the map, or the path of its file), models, defaultModel, tourModel,
 compatible (OpenAI-compatible servers: name, baseUrl, apiKeyEnv), keys, allowedOrigins, basePath, statsFile,
-limits (perMinute, perDay, perKeyPerDay), replay (minTours, maxAgeDays, or false), trustProxy.
+limits (perMinute, perDay, perKeyPerDay), replay (minTours, maxAgeDays, or false), trustProxy,
+store (where learned steps, limits and stats are kept: "memory", { "file": "klavoz.data.json" } or { "redis": "redis://..." }).
 Keys (the provider's name starts its model ids): anthropic ANTHROPIC_API_KEY,
 ${Object.entries(PRESETS).map(([name, p]) => `${name} ${p.env[0]}`).join(', ').replace(/(.{80,110}?,) /g, '$1\n')}.
 azure also needs AZURE_OPENAI_ENDPOINT, bedrock AWS_REGION. <NAME>_BASE_URL changes an address.
@@ -51,6 +54,7 @@ Models: KLAVOZ_MODELS=openai/<model>,groq/<model> (the first is the chat's defau
 Environment: KLAVOZ_COMPATIBLE_URL,
 KLAVOZ_COMPATIBLE_NAME (default ollama), KLAVOZ_COMPATIBLE_KEY, KLAVOZ_PUBLIC_KEYS, KLAVOZ_ADMIN_KEYS (comma separated),
 KLAVOZ_MOCK=1, KLAVOZ_PORT, KLAVOZ_HOST, KLAVOZ_STATS_FILE, KLAVOZ_REPLAY=0 (off),
+KLAVOZ_STORE_FILE, or KLAVOZ_REDIS_URL with KLAVOZ_REDIS_PREFIX (default klavoz:),
 KLAVOZ_LIMIT_PER_MINUTE, KLAVOZ_LIMIT_PER_DAY, KLAVOZ_LIMIT_PER_KEY_PER_DAY (0 is off), KLAVOZ_TRUST_PROXY (number of proxies).`
 
 function arg(name: string): string | undefined {
@@ -148,7 +152,13 @@ async function main() {
   if (perKeyPerDay !== undefined) fromEnv.perKeyPerDay = perKeyPerDay
   const limits = config.limits === false && !Object.keys(fromEnv).length ? false : { ...(config.limits || {}), ...fromEnv }
 
+  const file = env('KLAVOZ_STORE_FILE')
+  const redis = env('KLAVOZ_REDIS_URL')
+  if (file && redis) fail('set KLAVOZ_STORE_FILE or KLAVOZ_REDIS_URL, not both')
+  const store: StoreOptions | undefined = redis ? { redis, prefix: env('KLAVOZ_REDIS_PREFIX') } : file ? { file } : config.store
+
   const options: KlavozServerOptions = {
+    store,
     limits,
     replay: ['0', 'false'].includes(env('KLAVOZ_REPLAY') ?? '') ? false : config.replay,
     trustProxy: number('KLAVOZ_TRUST_PROXY') ?? config.trustProxy,
@@ -172,6 +182,7 @@ async function main() {
   const cfg = server.config()
   const shown = host && host !== '0.0.0.0' && host !== '::' ? host : 'localhost'
   console.log(`Klavoz server on http://${shown}:${port}${options.basePath ?? ''}`)
+  console.log(`Store: ${typeof store !== 'object' ? 'memory' : 'file' in store ? store.file : 'Redis'}`)
   console.log(`Models: ${cfg.models.map(m => m.id).join(', ')} (chat ${cfg.defaultModel}, tour ${cfg.tourModel})`)
   if (!keys.public.length && !keys.admin.length) console.warn('No keys configured: every route is open (fine for development).')
 
