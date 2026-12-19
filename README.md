@@ -11,6 +11,8 @@ Klavoz writes in-app product tours live with a language model. When a user asks 
 reads the screen they are on now, points at the one thing to do next, waits for them to do it, then reads the screen
 again. Nobody writes or maintains tours, and the steps use the user's own data ("pick your order-api connection").
 
+For web apps, with or without React, and for React Native apps (beta, Android).
+
 ## See it
 
 One uncut take each, with a live model (Claude Haiku 5.5). The first two are on the [demo app](apps/demo).
@@ -23,7 +25,7 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 
 [![The Klavoz side panel starts a tour, records three steps and plays them back](docs/assets/demo-extension.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-extension.mp4)
 
-**On mobile:** a tour inside [Dump](https://dumpapp.io), a React Native app, in the app's own colors, with
+**On mobile:** a tour inside [Dump](https://dumpapp.io), a React Native app, in the app's own colors. Recorded with the prototype of
 [`@klavoz/react-native`](packages/react-native) (beta, Android). ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.2.0/demo-mobile.mp4))
 
 [![On a phone, a user asks how to switch to dark mode; Klavoz leads through profile, settings and appearance](docs/assets/demo-mobile.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.2.0/demo-mobile.mp4)
@@ -31,13 +33,13 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 ## Why
 
 - **Live, not scripted:** one step at a time from the real screen. If the user wanders off, the tour follows them.
-- **Safe by design:** field values never leave the browser (only filled or empty); e-mails, long numbers, ids and
+- **Safe by design:** field values never leave the browser or phone (only filled or empty); e-mails, long numbers, ids and
   tokens in labels are masked (names shown in buttons or headings are not: leave those areas out with `ignore`);
   the model can only point at elements that are on the screen, and it never clicks for the user.
-- **Finds what is not on the screen:** a small map next to your code tells it what is on other pages, in tabs and menus.
+- **Finds what is not on the screen:** a small map next to your code tells it what is on other pages, in tabs and menus (web).
 - **Made for AI-written code:** an [agent skill](skills/klavoz) tags new UI and keeps the map current while your coding
   agent works.
-- **Fits any chat:** a ready chat component with model settings, a `show_me` tool for your own LLM, or a single
+- **Fits any chat:** a ready chat component with model settings (web), a `show_me` tool for your own LLM, or a single
   "Show me" button next to your chat.
 - **Any model:** Anthropic, OpenAI, Gemini, Azure OpenAI, Amazon Bedrock, Mistral, Groq, DeepSeek, xAI, OpenRouter and
   [more](packages/server#models-and-providers) with just a key, any other OpenAI-compatible server, local models
@@ -90,7 +92,20 @@ No React? One tag:
 <script src="https://unpkg.com/klavoz/dist/klavoz.iife.js" data-server="http://localhost:8787" data-launcher></script>
 ```
 
-Then help the model with a few tags on the important controls (optional but much more reliable):
+React Native (beta, Android)? `npm install @klavoz/react-native@beta`, then wrap the app. The button that asks "How do I…?" comes
+with it:
+
+```tsx
+import { KlavozProvider } from '@klavoz/react-native'
+
+<KlavozProvider server="https://klavoz.example.com" route={usePathname()} appVersion={version}>
+  <YourApp />
+</KlavozProvider>
+```
+
+[Its README](packages/react-native/README.md) covers modals, options and what it was tested on.
+
+On the web, then help the model with a few tags on the important controls (optional but much more reliable):
 
 ```html
 <a href="/contacts" data-tour="nav-contacts">Contacts</a>
