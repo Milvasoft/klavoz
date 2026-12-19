@@ -116,6 +116,46 @@ On the web, then help the model with a few tags on the important controls (optio
 See [docs/integration.md](docs/integration.md) for using your existing chat, telling Klavoz about your app, the
 requirements API, and measuring tours.
 
+## The server
+
+Klavoz has two parts. The SDK in your app reads the screen and draws the tour. The server is a small HTTP API between the app and the
+model: the app sends it the question and the controls on the screen, and it answers with the one next step.
+
+```
+your app  ──  question + controls on the screen  ──▶  Klavoz server  ──▶  model (Claude, GPT, Gemini, Ollama...)
+          ◀──        "tap Settings"              ──
+```
+
+It is there to keep your model key out of the app, to know what your app is, to limit requests, to repeat known steps without the
+model, and to count tours and cost. It needs no database.
+
+Describe your app in `klavoz.config.json`:
+
+```json
+{
+  "app": { "name": "Acme CRM", "description": "A CRM. The sidebar has Contacts, Deals and Settings." },
+  "keys": { "public": ["a-public-key"], "admin": ["a-secret-for-the-stats"] },
+  "allowedOrigins": ["https://app.example.com"]
+}
+```
+
+and run it with Node:
+
+```bash
+ANTHROPIC_API_KEY=... npx @klavoz/server --config klavoz.config.json --port 8787
+```
+
+or with Docker, from a clone of this repository:
+
+```bash
+docker build -f packages/server/Dockerfile -t klavoz-server .
+docker run -p 8787:8787 -e ANTHROPIC_API_KEY=... -v $PWD/klavoz.config.json:/app/klavoz.config.json klavoz-server
+```
+
+`http://localhost:8787/health` tells whether it is up. Then give its address, and the public key, to the SDK. If you have a Node backend
+already, it can [run inside it](packages/server/README.md#in-your-own-server) (Express, Next.js, Hono). Everything else is in the
+[server's README](packages/server/README.md).
+
 ## Run the demo
 
 ```bash
