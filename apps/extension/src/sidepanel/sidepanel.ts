@@ -722,6 +722,7 @@ $('stats-load').addEventListener('click', () => {
         ['Goal reached', s => String(s.goalReached)],
         ['Completion', s => `${Math.round(s.completionRate * 100)}%`],
         ['Steps', s => String(s.steps)],
+        ['Shown without a model', s => String(s.replayed ?? 0)],
         ['Invalid targets', s => String(s.invalidTargets)],
         ['Failures', s => String(s.failures)],
         ['Avg model', s => fmtMs(s.averageModelMs)],

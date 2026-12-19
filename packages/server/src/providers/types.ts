@@ -23,7 +23,10 @@ export interface CompleteRequest {
 
 export interface Completion {
   text: string
+  /** Every token the model read, also from the provider's prompt cache. */
   inputTokens: number | null
+  /** What they cost, counted in tokens at the normal price; inputTokens when absent. */
+  billedInputTokens?: number | null
   outputTokens: number | null
   model: string
 }

@@ -140,14 +140,19 @@ export interface ParsedStep {
   inventedTarget: boolean
 }
 
-/** The JSON object of an answer, also after a sentence with braces of its own or with bare quotes inside the text. */
+/**
+ * The JSON object of an answer, also after a sentence with braces of its own or with bare quotes inside the text. A model
+ * that corrects itself writes a second object: the last one counts.
+ */
 function readAnswer(answer: string): unknown {
   const end = answer.lastIndexOf('}')
-  const named = answer.search(/\{\s*"target"/)
+  const named = [...answer.matchAll(/\{\s*"target"\s*:/g)].at(-1)?.index ?? -1
+  if (named > end) return null
   for (const start of [answer.indexOf('{'), named]) {
     if (start < 0 || end <= start) continue
     try { return JSON.parse(answer.slice(start, end + 1)) } catch { /* try the next way */ }
   }
+  if (named > 0) answer = answer.slice(named)
   const m = /\{\s*"target"\s*:\s*(?:null|"([^"]*)")\s*,\s*"text"\s*:\s*"([\s\S]*)"\s*,\s*"waitFor"\s*:\s*"(\w+)"\s*,\s*"done"\s*:\s*(true|false)\s*\}/.exec(answer)
   return m ? { target: m[1] ?? null, text: m[2].replace(/\\n/g, ' ').replace(/\\(["\\/])/g, '$1'), waitFor: m[3], done: m[4] === 'true' } : null
 }
@@ -159,7 +164,8 @@ export function parseStep(answer: string | null | undefined, ids: Set<string>): 
   if (!root || typeof root !== 'object' || Array.isArray(root)) return null
   const o = root as Record<string, unknown>
   const text = typeof o.text === 'string' ? o.text.trim() : ''
-  if (!text) return null
+  // Pieces of the JSON inside the text: the answer was cut in the wrong place.
+  if (!text || /"(?:target|waitFor|done)"\s*:/.test(text)) return null
   let target = typeof o.target === 'string' ? o.target.trim() || null : null
   const done = o.done === true
   // An id that was not on the screen points nowhere: the step is shown without a highlight.

@@ -79,6 +79,11 @@ export interface KlavozOptions {
   locale?: string
   /** Names from the user's own data, keyed by kind: { connections: ['order-api'] }. */
   userData?: Record<string, string[]>
+  /**
+   * Version of your app, changed with every release (the app's version, or the id of an over-the-air update). With it the
+   * server shows steps that already led other users there again, without asking the model; a new version starts afresh.
+   */
+  appVersion?: string
   theme?: KlavozTheme
   /** Shows a per-step metrics line in the bubble. */
   debug?: boolean

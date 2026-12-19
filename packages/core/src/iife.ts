@@ -2,7 +2,7 @@
  * The <script> tag build. Exposes everything as window.Klavoz, and starts an instance by itself when the tag carries
  * data-server:
  *   <script src="klavoz.iife.js" data-server="http://localhost:8787" data-key="pk_..." data-launcher></script>
- * → window.klavoz (data-launcher mounts the floating chat; data-mode, data-locale and data-debug are read too).
+ * → window.klavoz (data-launcher mounts the floating chat; data-mode, data-locale, data-app-version and data-debug are read too).
  */
 import { createKlavoz } from './klavoz.js'
 import { labelsTr } from './labels.js'
@@ -24,6 +24,7 @@ if (data?.server && !window.klavoz) {
     key: data.key || undefined,
     mode,
     locale: data.locale || undefined,
+    appVersion: data.appVersion || undefined,
     debug: 'debug' in data,
     labels: data.locale?.toLowerCase().startsWith('tr') ? labelsTr : undefined,
     theme: data.accent ? { accent: data.accent } : undefined

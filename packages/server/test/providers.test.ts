@@ -64,6 +64,14 @@ describe('anthropic', () => {
     expect(c).toEqual({ text: '{"target":"e1"}', inputTokens: 10, outputTokens: 3, model: 'claude-haiku-5-5' })
   })
 
+  it('caches the instructions and counts what the cache served', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ content: [{ type: 'text', text: 'x' }], usage: { input_tokens: 100, output_tokens: 3, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 } }))
+    vi.stubGlobal('fetch', fetch)
+    const c = await anthropicProvider({ apiKey: 'k' }).complete({ model: 'm', system: 's', prompt: 'p', maxTokens: 600 })
+    expect(c).toMatchObject({ inputTokens: 1100, billedInputTokens: 200 })
+    expect(JSON.parse(fetch.mock.calls[0][1].body as string).system).toEqual([{ type: 'text', text: 's', cache_control: { type: 'ephemeral' } }])
+  })
+
   it('throws on an upstream error status', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":{"message":"bad key"}}', { status: 401 })))
     await expect(anthropicProvider({ apiKey: 'k' }).complete({ model: 'm', system: '', prompt: '', maxTokens: 1 })).rejects.toThrow(/401/)

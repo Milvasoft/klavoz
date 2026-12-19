@@ -21,7 +21,8 @@ export function anthropicProvider(options: AnthropicOptions): KlavozProvider {
       const body: Record<string, unknown> = {
         model: request.model,
         max_tokens: request.maxTokens,
-        system: request.system,
+        // The instructions are the same for every step: cached, they cost a tenth from the second call on.
+        system: [{ type: 'text', text: request.system, cache_control: { type: 'ephemeral' } }],
         messages: [{ role: 'user', content: request.prompt }]
       }
       if (request.temperature !== undefined) body.temperature = request.temperature
@@ -29,13 +30,18 @@ export function anthropicProvider(options: AnthropicOptions): KlavozProvider {
       const response = await post(body, request.signal)
       const answer = await response.json() as {
         content?: Array<{ type: string; text?: string }>
-        usage?: { input_tokens?: number; output_tokens?: number }
+        usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number }
         model?: string
       }
       const text = (answer.content ?? []).filter(b => b.type === 'text').map(b => b.text ?? '').join('')
+      const fresh = num(answer.usage?.input_tokens)
+      const read = num(answer.usage?.cache_read_input_tokens) ?? 0
+      const written = num(answer.usage?.cache_creation_input_tokens) ?? 0
       return {
         text,
-        inputTokens: num(answer.usage?.input_tokens),
+        inputTokens: fresh === null ? null : fresh + read + written,
+        // Some models read the cache for less than a tenth; this is the most it costs.
+        ...(fresh !== null && (read || written) ? { billedInputTokens: fresh + read * 0.1 + written * 1.25 } : {}),
         outputTokens: num(answer.usage?.output_tokens),
         model: answer.model ?? request.model
       }

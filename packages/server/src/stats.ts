@@ -8,6 +8,7 @@ interface Counters {
   finished: number
   goalReached: number
   steps: number
+  replayed: number
   invalidTargets: number
   failures: number
   modelMs: number
@@ -18,7 +19,7 @@ interface Counters {
 }
 
 const empty = (): Counters => ({
-  started: 0, finished: 0, goalReached: 0, steps: 0, invalidTargets: 0, failures: 0,
+  started: 0, finished: 0, goalReached: 0, steps: 0, replayed: 0, invalidTargets: 0, failures: 0,
   modelMs: 0, screenMs: 0, inputTokens: 0, outputTokens: 0, cost: 0
 })
 
@@ -46,9 +47,10 @@ export class StatsStore {
     this.changed()
   }
 
-  step(mode: Mode, s: { modelMs: number; screenMs: number; inputTokens: number | null; outputTokens: number | null; cost: number | null; failed: boolean; invented: boolean }): void {
+  step(mode: Mode, s: { modelMs: number; screenMs: number; inputTokens: number | null; outputTokens: number | null; cost: number | null; failed: boolean; invented: boolean; replayed?: boolean }): void {
     const c = this.counters[mode]
     c.steps++
+    if (s.replayed) c.replayed++
     c.modelMs += s.modelMs
     c.screenMs += Math.min(Math.max(s.screenMs, 0), 60_000)
     c.inputTokens += s.inputTokens ?? 0
@@ -83,6 +85,7 @@ export class StatsStore {
         goalReached: c.goalReached,
         completionRate: c.started === 0 ? 0 : round(c.goalReached / c.started, 3),
         steps: c.steps,
+        replayed: c.replayed,
         invalidTargets: c.invalidTargets,
         failures: c.failures,
         averageModelMs: c.steps === 0 ? 0 : Math.round(c.modelMs / c.steps),

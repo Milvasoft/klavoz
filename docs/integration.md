@@ -43,7 +43,8 @@ No Node server is needed. Answer `POST /v1/tour/next` and `/v1/tour/finish` your
 
 1. At build time, write the system prompt to a file with `tourInstructions({ app, places }, '', Infinity)` from
    `@klavoz/protocol` and ship the file with your backend. With `Infinity` it holds the whole map and stays the same from
-   step to step, so a provider's prompt cache keeps it. Let CI fail when the file is out of date.
+   step to step, so a provider's prompt cache keeps it (Anthropic
+   needs a `cache_control` mark on it). Let CI fail when the file is out of date.
 2. Send the model that text and the request (goal, screen, steps), and read its JSON answer. Drop a `target` that is not
    in the request's `elements`.
 3. If your API has its own address, sign-in or response wrapper, pass a `fetch` to `createKlavoz` that adapts the call.
@@ -162,11 +163,21 @@ klavoz.mountShowMe(document.querySelector('#chat-actions'), () => input.value)
   `klavoz.report('workflow saved')` instead: the tour goes on, and the model decides whether that was the goal.
 - **Look.** `theme` takes the app's own CSS variables (`background: 'var(--surface)'`), so the bubble follows its dark mode.
 
-## 5. Limit what a copied key can spend
+## 5. Keep the model bill small
 
 The server limits model requests per client and per key out of the box. Set `limits.perKeyPerDay` to what you expect,
 `allowedOrigins` to your app, and `trustProxy` when a reverse proxy is in front. See the
 [server README](../packages/server/README.md#limits).
+
+**Name your app's version** and the server shows steps that already led other users there again, without asking the model. A
+new version starts afresh, so change it with every release:
+
+```ts
+createKlavoz({ server: '/api/klavoz', appVersion: __APP_VERSION__ })   // data-app-version on the script tag
+```
+
+Use something that changes whenever the screens may: the release's version or commit, and in a mobile app the version with the id
+of the over-the-air update. Without `appVersion` every step is written live. How it works: [Cost](../packages/server/README.md#cost).
 
 ## 6. Measure
 

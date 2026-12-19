@@ -37,6 +37,7 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
     requirements: () => [...requirements.values()].flat(),
     userData: () => userData,
     locale: options.locale,
+    version: options.appVersion,
     emit
   })
 

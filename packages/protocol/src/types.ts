@@ -54,6 +54,8 @@ export interface TourNextRequest {
   locale?: string
   /** How to reach the goal, when the caller knows it (a recorded goal). Read next to the server's own hints. */
   hint?: string
+  /** Version of the app. With it the server may show steps that already led others there, until the version changes. */
+  version?: string
 }
 
 export interface TourStep {
@@ -74,6 +76,8 @@ export interface StepMetrics {
   model: string
   /** The model pointed at an id that was not on the screen (the step is shown without a highlight). */
   inventedTarget: boolean
+  /** The step came from earlier tours in the same app version, without a model. */
+  replayed?: boolean
 }
 
 export type TourEndOutcome = 'done' | 'closed' | 'limit' | 'error' | 'restarted' | 'goal'
@@ -93,6 +97,8 @@ export interface TourStats {
   goalReached: number
   completionRate: number
   steps: number
+  /** Of the steps, those shown again without a model. */
+  replayed: number
   invalidTargets: number
   failures: number
   averageModelMs: number

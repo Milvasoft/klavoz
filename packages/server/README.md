@@ -30,11 +30,12 @@ Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1
 | `keys` | `{ public: [...], admin: [...] }`. None: everything is open (development). |
 | `allowedOrigins` | `"*"` (default) or a list of origins. Add `"chrome-extension://*"` while you use the Klavoz Chrome extension. |
 | `limits`, `trustProxy` | Request limits and the number of reverse proxies in front; see [Limits](#limits). |
+| `replay` | Shows steps that already led others there again, without the model: `{ minTours, maxAgeDays }`, or `false`; see [Cost](#cost). |
 | `basePath`, `statsFile` | Route prefix; JSON file that keeps the tour stats across restarts. |
 
 Environment: the keys [below](#models-and-providers), `KLAVOZ_MODELS`, `KLAVOZ_TOUR_MODEL`, `KLAVOZ_PUBLIC_KEYS`, `KLAVOZ_ADMIN_KEYS`
 (comma separated), `KLAVOZ_MOCK=1`, `KLAVOZ_PORT` (default 8787), `KLAVOZ_HOST`, `KLAVOZ_STATS_FILE`,
-`KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`.
+`KLAVOZ_REPLAY=0`, `KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`.
 
 ## Models and providers
 
@@ -146,6 +147,29 @@ limit applies:
 Bun.serve({ fetch: (req, server) => klavoz.fetch(req, { ip: server.requestIP(req)?.address }) })
 Deno.serve((req, info) => klavoz.fetch(req, { ip: info.remoteAddr.hostname }))
 ```
+
+## Cost
+
+Two things keep the model bill down.
+
+**Prompt cache.** The instructions of a step (the rules, your app and its map) are the same every time. With Anthropic they
+are sent with a cache mark, so a repeated call pays a tenth or less for that part. Other providers are called as before; many cache
+on their own, and the `cost` shown does not include their discount.
+
+**Replay.** Many users ask the same thing. Once `minTours` (default 2) tours that reached their goal took the same step, the
+next user who asks the same on the same screen gets that step at once, without the model. It is not a script:
+
+- It works only when the app names its version (`appVersion` in `createKlavoz`). A new version starts with nothing
+  kept, so a tour never follows an old screen. The last three versions are kept side by side, for users who have not updated.
+- Every step is checked against the screen the user is on: the page, dialogs, messages, what is filled in or chosen, and
+  that the element is there exactly once. If anything differs, the model writes that step, and the tour goes on from there.
+- When the user skips a step or leaves the path, the model takes over. A step that users keep leaving is forgotten.
+- A question in other words, or in another language, is compared with the known ones by the model, once per wording.
+- A text with words from one user's own screen, question or data is shown only to users who have the same words.
+- Steps are written anew after `maxAgeDays` (default 30). They are kept in memory only: a restart clears them, and several
+  instances each learn on their own.
+
+Replayed steps have `metrics.replayed`, and `/v1/tour/stats` counts them in `replayed`.
 
 ## Docker
 

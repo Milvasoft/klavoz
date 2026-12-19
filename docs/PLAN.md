@@ -80,6 +80,12 @@ The server is told what the app is, once, in `klavoz.config.json` (or code):
 The browser can add per-user data (`klavoz.setUserData({ "connections": ["order-api"] })`) so a step can say "pick
 your order-api connection". The extension's recorder writes this manifest by clicking through the app.
 
+## Replay
+
+The server keeps the steps of tours that reached their goal, per app version, and shows them to the next user who asks the
+same on the same screen, without the model. Each step is checked against the live screen first; anything unexpected goes to the
+model. In memory, on by default, off without `appVersion`. Details: `packages/server/README.md`, Cost.
+
 ## Measurements
 
 Every step: screen ms, model ms, element count, input/output tokens, cost (from the model's price), invalid target.

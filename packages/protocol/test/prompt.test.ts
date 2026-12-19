@@ -66,4 +66,12 @@ describe('answers that are not clean JSON', () => {
     expect(parseStep('{"target":null,"text":"Say "hi".","waitFor":"none","done":true}', ids)).toMatchObject({ target: null, done: true })
     expect(parseStep('no {json} here', ids)).toBeNull()
   })
+  it('takes the last step of a model that corrects itself', () => {
+    const wrong = '{"target":"e1","text":"Choose the city.","waitFor":"click","done":false}'
+    const both = new Set(['e1', 'e7'])
+    expect(parseStep(`${wrong} Hmm, the target is e7: {"target":"e7","text":"Tap "City".","waitFor":"click","done":false}`, both)).toMatchObject({ target: 'e7', text: 'Tap "City".' })
+    expect(parseStep(`${wrong} Corrected: {"target":"e7","text":"Tap it.","waitFor":"click","done":false}`, both)).toMatchObject({ target: 'e7', text: 'Tap it.' })
+    // The correction was cut off: nothing to show, so the server asks again.
+    expect(parseStep(`${wrong} Corrected: {"target":"e7","text":"Tap`, both)).toBeNull()
+  })
 })

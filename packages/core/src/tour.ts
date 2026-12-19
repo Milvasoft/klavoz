@@ -58,6 +58,7 @@ export interface TourDeps {
   requirements: () => string[]
   userData: () => Record<string, string[]> | undefined
   locale?: string
+  version?: string
   emit<E extends keyof KlavozEvents>(event: E, payload: KlavozEvents[E]): void
   /** Overrides for tests. */
   settleMs?: number
@@ -230,7 +231,8 @@ export class TourEngine {
       model: current.model,
       screenMs: read.ms,
       locale: this.deps.locale,
-      hint: current.hint
+      hint: current.hint,
+      version: this.deps.version
     }
     const controller = new AbortController()
     current.controller = controller
@@ -481,7 +483,7 @@ export class TourEngine {
     if (this.deps.debug && step && s !== 'loading') {
       const m = step.metrics
       const tokens = (m?.inputTokens ?? 0) + (m?.outputTokens ?? 0)
-      const line = `${step.screenMs} + ${m?.modelMs ?? 0} ms · ${tokens} tok${m?.cost != null ? ` · $${Number(m.cost).toFixed(4)}` : ''} · ${step.elements} el. · ${this.tour?.mode ?? ''}${m?.inventedTarget ? ' · invalid target' : ''}`
+      const line = `${step.screenMs} + ${m?.modelMs ?? 0} ms · ${tokens} tok${m?.cost != null ? ` · $${Number(m.cost).toFixed(4)}` : ''} · ${step.elements} el. · ${this.tour?.mode ?? ''}${m?.replayed ? ' · replayed' : ''}${m?.inventedTarget ? ' · invalid target' : ''}`
       metrics = h('p', { class: 'metrics', title: m?.model ?? '' }, line)
     }
 
