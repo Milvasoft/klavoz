@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+**English** · [Türkçe](README.tr.md) · [简体中文](README.zh-CN.md)
+
 **Ask how, and Klavoz shows you, step by step, on your own screen.**
 
 Klavoz writes in-app product tours live with a language model. When a user asks "How do I do this?", it
