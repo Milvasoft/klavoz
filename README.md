@@ -13,6 +13,8 @@ again. Nobody writes or maintains tours, and the steps use the user's own data (
 
 For web apps, with or without React, and for React Native apps (beta, Android).
 
+**[klavoz.milvasoft.com](https://klavoz.milvasoft.com)**: ask the page itself and it shows you around.
+
 ## See it
 
 One uncut take each, with a live model (Claude Haiku 5.5). The first two are on the [demo app](apps/demo).
