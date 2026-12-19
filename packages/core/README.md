@@ -15,6 +15,9 @@ const klavoz = createKlavoz({ server: 'http://localhost:8787' })
 klavoz.startTour({ goal: 'How do I add a contact?' })
 ```
 
+`theme` gives the tour your app's colors, corners and font, CSS variables included:
+[options](https://github.com/Milvasoft/klavoz/blob/master/docs/integration.md#make-it-look-like-your-app).
+
 It needs a server: [`@klavoz/server`](https://www.npmjs.com/package/@klavoz/server), or your own backend that speaks the
 same protocol. Field values never leave the browser. See the [integration guide](https://github.com/Milvasoft/klavoz/blob/master/docs/integration.md).
 

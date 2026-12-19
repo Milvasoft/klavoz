@@ -20,7 +20,8 @@ step, ~2,500 input / ~215 output tokens per step, ~$0.0045 per tour at a test pr
 | `apps/demo` | - | A small demo SaaS ("Acme CRM") using `@klavoz/react` with the mock provider, so it runs without a key. |
 
 Later (not in 0.1): Klavoz Cloud (multi-tenant hosted server with project keys, analytics dashboard, quotas, billing);
-.NET server adapter (for Fulow); Vue/Svelte bindings; "do it for me" mode; end-user extension mode.
+.NET server adapter (for Fulow); Vue/Svelte bindings; a React Native package (tried on Android inside Dump, 2026-12: the server and
+protocol needed no change); "do it for me" mode; end-user extension mode.
 
 ## Three ways to use it with a chat
 

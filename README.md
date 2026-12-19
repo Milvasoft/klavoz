@@ -13,7 +13,7 @@ again. Nobody writes or maintains tours, and the steps use the user's own data (
 
 ## See it
 
-One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haiku 5.5).
+One uncut take each, with a live model (Claude Haiku 5.5). The first two are on the [demo app](apps/demo).
 
 **In the app's chat:** two questions, two tours. ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-chat.mp4))
 
@@ -22,6 +22,12 @@ One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haik
 **With the [Chrome extension](apps/extension):** connect, try a tour on a site without code changes, record a goal and play it back. ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-extension.mp4))
 
 [![The Klavoz side panel starts a tour, records three steps and plays them back](docs/assets/demo-extension.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-extension.mp4)
+
+**In a mobile app (experiment):** the same server guides a user of [Dump](https://dumpapp.io), a React Native app, on an Android
+phone, in the app's own colors. The user's posts are blurred. There is no mobile package yet:
+[what works and what does not](docs/integration.md#mobile-apps). ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.2.0/demo-mobile.mp4))
+
+[![On a phone, a user asks how to switch to dark mode; Klavoz leads through profile, settings and appearance](docs/assets/demo-mobile.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.2.0/demo-mobile.mp4)
 
 ## Why
 
@@ -37,6 +43,10 @@ One uncut take each, on the [demo app](apps/demo) with a live model (Claude Haik
 - **Any model:** Anthropic, OpenAI, Gemini, Azure OpenAI, Amazon Bedrock, Mistral, Groq, DeepSeek, xAI, OpenRouter and
   [more](packages/server#models-and-providers) with just a key, any other OpenAI-compatible server, local models
   (Ollama, LM Studio, vLLM), or a mock for development.
+- **Looks like your app:** the tour takes your colors, corners and font, as CSS variables too, so it follows your dark mode.
+  [Theme](docs/integration.md#make-it-look-like-your-app).
+- **Cheaper the more it is used:** steps that led one user to the goal are shown to the next without the model, per version of
+  your app. [Cost](packages/server/README.md#cost).
 - **A guide, not a chatbot:** the built-in chat only helps with your app and turns everything else away.
 - **Self-hosted:** one Node server (`npx @klavoz/server` or Docker). A hosted version is planned.
 - **Fast and small:** about 1-2 seconds of model time per step with Claude Haiku 5.5, measured with simulated users.

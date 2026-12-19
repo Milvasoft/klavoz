@@ -161,7 +161,38 @@ klavoz.mountShowMe(document.querySelector('#chat-actions'), () => input.value)
 - **Goal reached.** Call `klavoz.goalReached()` after the save succeeds, so the tour ends and the stats count it.
   Where a save is often only a part of what the user asked for ("create a workflow **with a webhook**"), call
   `klavoz.report('workflow saved')` instead: the tour goes on, and the model decides whether that was the goal.
-- **Look.** `theme` takes the app's own CSS variables (`background: 'var(--surface)'`), so the bubble follows its dark mode.
+
+### Make it look like your app
+
+```tsx
+<KlavozProvider
+  server="/api/klavoz"
+  theme={{
+    accent: 'var(--primary)',
+    onAccent: 'var(--on-primary)',
+    background: 'var(--surface)',
+    text: 'var(--text)',
+    muted: 'var(--text-muted)',
+    border: 'var(--border)',
+    radius: 8,
+    font: 'inherit'
+  }}
+>
+```
+
+`createKlavoz({ theme })` takes the same. All of it is optional.
+
+| Option | What it sets | Default |
+|---|---|---|
+| `accent`, `onAccent` | Buttons and the frame around the control; the text on them | `#3D45AA`, white |
+| `background`, `text`, `muted`, `border` | The tour bubble | A light card |
+| `radius` | Corners, in px | `12` |
+| `font` | Font stack; `'inherit'` takes the page's | The system font |
+| `zIndex` | The tour's layer | `2147483000` |
+
+With CSS variables the bubble follows your app's light and dark mode by itself. The built-in chats take `accent`, `radius` and
+`font`: `<KlavozChat>` follows the system's dark mode, the launcher without React is always light. For a chat that is fully
+yours, use [your own](#b-you-have-a-chat-with-your-own-llm). The `labels` option changes the texts of the buttons.
 
 ## 5. Keep the model bill small
 
@@ -188,6 +219,20 @@ gives per-mode completion rate, average step time, tokens and cost. In the brows
 klavoz.on('tour:step', e => console.log(e.number, e.step.metrics))
 klavoz.on('tour:end', e => analytics.track('tour', e))
 ```
+
+## Mobile apps
+
+Klavoz has no mobile package yet. The [video in the README](../README.md#see-it) is an experiment: about 1,000 lines
+in a React Native app reads the screen from React's own tree (roles, labels, `testID`s), draws the bubble and talks to an
+unchanged `@klavoz/server`. The protocol does not depend on a browser.
+
+- **Seen to work,** on one Android phone with a development build: tabs, stacks, dialogs, lists that must be scrolled,
+  switches. Reading a screen took about 10-20 ms, a step of the model about 1-2 seconds.
+- **Not tested:** iOS, release builds, other apps.
+- **Good to have in your app already:** `accessibilityRole` and `accessibilityLabel` on controls, a `testID` on the important
+  ones. They do there what HTML and `data-tour` do on the web.
+
+A web app inside a web view is a web page: use the normal packages there.
 
 ## Privacy
 

@@ -20,6 +20,9 @@ export function App() {
 }
 ```
 
+Pass `theme` to the provider to give the tour your app's colors, corners and font:
+[options](https://github.com/Milvasoft/klavoz/blob/master/docs/integration.md#make-it-look-like-your-app).
+
 Run a server with `npx @klavoz/server`. See the [integration guide](https://github.com/Milvasoft/klavoz/blob/master/docs/integration.md).
 
 Apache-2.0
