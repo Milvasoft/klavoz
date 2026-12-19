@@ -147,7 +147,11 @@ Do the tags, the map and the readable markup for the UI you build or change: the
 cost the app nothing. Leave out what needs the package: do not install it, do not call `klavoz.*`, and do not connect a
 server, unless the user asks for Klavoz itself. Do not go back and tag screens you are not working on.
 
-Klavoz guides web pages. Native screens (React Native, Flutter, SwiftUI) need none of this.
+Klavoz guides web pages. Flutter and SwiftUI screens need none of this.
+
+In a React Native app with `@klavoz/react-native`: `accessibilityRole` and `accessibilityLabel` on every control, `accessibilityState`
+for selected and disabled, a fixed `testID` where the web has `data-tour`, and `<KlavozLayer />` as the last child of each `Modal`.
+Without that package, do nothing.
 
 ## An app that has no tags yet
 

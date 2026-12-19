@@ -1,0 +1,26 @@
+{
+  "name": "@klavoz/react-native",
+  "version": "0.3.0-beta.0",
+  "description": "Klavoz for React Native (beta, Android): AI-written live product tours inside your app, on the screen the user is on.",
+  "license": "Apache-2.0",
+  "author": "Milvasoft",
+  "homepage": "https://github.com/Milvasoft/klavoz#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/Milvasoft/klavoz.git", "directory": "packages/react-native" },
+  "bugs": "https://github.com/Milvasoft/klavoz/issues",
+  "keywords": ["react-native", "expo", "product-tour", "onboarding", "ai", "android"],
+  "publishConfig": { "access": "public", "tag": "beta" },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }, "./package.json": "./package.json" },
+  "sideEffects": false,
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.tsx --format esm --dts --clean --external react --external react-native --external react-native/Libraries/ReactNative/RendererProxy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": { "@klavoz/protocol": "workspace:*" },
+  "peerDependencies": { "react": ">=19", "react-native": ">=0.82" },
+  "devDependencies": { "react": "19.3.0", "react-native": "0.88.2", "@types/react": "^19.1.0" }
+}

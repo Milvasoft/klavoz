@@ -222,15 +222,16 @@ klavoz.on('tour:end', e => analytics.track('tour', e))
 
 ## Mobile apps
 
-Klavoz has no mobile package yet. The [video in the README](../README.md#see-it) is an experiment: about 1,000 lines
-in a React Native app reads the screen from React's own tree (roles, labels, `testID`s), draws the bubble and talks to an
-unchanged `@klavoz/server`. The protocol does not depend on a browser.
+[`@klavoz/react-native`](../packages/react-native) (beta, Android) does in a React Native app what `@klavoz/react` does on the web,
+with the same server. There is no DOM, so it reads the screen from React's own tree: roles, labels and `testID`s.
 
-- **Seen to work,** on one Android phone with a development build: tabs, stacks, dialogs, lists that must be scrolled,
-  switches. Reading a screen took about 10-20 ms, a step of the model about 1-2 seconds.
-- **Not tested:** iOS, release builds, other apps.
-- **Good to have in your app already:** `accessibilityRole` and `accessibilityLabel` on controls, a `testID` on the important
-  ones. They do there what HTML and `data-tour` do on the web.
+```tsx
+<KlavozProvider server="https://klavoz.example.com" route={usePathname()} appVersion={version}>
+```
+
+`appVersion` must change with every over-the-air update too, not only with a store release. There is no chat component; start tours
+from your own chat with `startTour({ goal })`. The [package's README](../packages/react-native/README.md) has the options, what to do in
+modals, and what it was tested on.
 
 A web app inside a web view is a web page: use the normal packages there.
 

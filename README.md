@@ -23,8 +23,8 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 
 [![The Klavoz side panel starts a tour, records three steps and plays them back](docs/assets/demo-extension.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.1.1/demo-extension.mp4)
 
-**On mobile (preview):** a tour inside [Dump](https://dumpapp.io), a React Native app, in the app's own colors. The mobile SDK is
-not released yet; see [where it stands](docs/integration.md#mobile-apps). ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.2.0/demo-mobile.mp4))
+**On mobile:** a tour inside [Dump](https://dumpapp.io), a React Native app, in the app's own colors, with
+[`@klavoz/react-native`](packages/react-native) (beta, Android). ([video](https://github.com/Milvasoft/klavoz/releases/download/v0.2.0/demo-mobile.mp4))
 
 [![On a phone, a user asks how to switch to dark mode; Klavoz leads through profile, settings and appearance](docs/assets/demo-mobile.gif)](https://github.com/Milvasoft/klavoz/releases/download/v0.2.0/demo-mobile.mp4)
 
@@ -56,6 +56,7 @@ not released yet; see [where it stands](docs/integration.md#mobile-apps). ([vide
 |---|---|
 | [`klavoz`](packages/core) | Browser engine: screen reading, the tour loop, spotlight and bubble, headless chat client, a `<script>` build. |
 | [`@klavoz/react`](packages/react) | `KlavozProvider`, `useKlavoz`, `<KlavozChat>`, `<ShowMeButton>`. |
+| [`@klavoz/react-native`](packages/react-native) | Beta, Android: the tour engine, spotlight, bubble and question button for React Native apps. |
 | [`@klavoz/server`](packages/server) | Tour and chat endpoints, model providers, stats, CLI and Docker. |
 | [`@klavoz/protocol`](packages/protocol) | The shared contract: types, the step prompt and parser, the `show_me` tool definitions. |
 | [Chrome extension](apps/extension) | For the app's owner: try Klavoz on your app without code, record tags and goals, watch tours. |
