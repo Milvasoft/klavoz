@@ -54,7 +54,7 @@ Klavoz 用语言模型实时编写应用内的产品导览。当用户问“这�
 - **用得越多越便宜：** 曾带用户达成目标的步骤，会直接展示给下一位用户，不再调用模型，并按应用版本分别保存。
   [成本](packages/server/README.md#cost)。
 - **是向导，不是聊天机器人：** 内置聊天只回答与你的应用有关的问题，其他一概谢绝。
-- **自行托管：** 一个 Node 服务器（`npx @klavoz/server` 或 Docker）。托管版本 [Klavoz Cloud](apps/cloud) 即将推出。
+- **自行托管：** 一个 Node 服务器（`npx @klavoz/server` 或 Docker）。托管版本 Klavoz Cloud 即将推出。
 - **用真实导览测试：** 每次改动都会让模拟用户在演示应用上完成 [15 个目标](apps/eval)；Claude Haiku 5.5 全部达成。
 - **快速小巧：** 使用 Claude Haiku 5.5 时，每一步的模型耗时约 1 到 2 秒，以模拟用户测得。
 
@@ -72,7 +72,6 @@ Klavoz 用语言模型实时编写应用内的产品导览。当用户问“这�
 | [Python](adapters/python)、[.NET](adapters/dotnet) | 面向 Python（ASGI、FastAPI）或 ASP.NET Core 后端的服务器，路由和提示词相同。 |
 | [Chrome 扩展](apps/extension) | 面向应用所有者：无需写代码即可在自己的应用上试用 Klavoz，录制标签和目标，观察导览。 |
 | [智能体技能](skills/klavoz) | 面向编程智能体：编写 Klavoz 能够引导的界面。 |
-| [Klavoz Cloud](apps/cloud) | 面向多个应用的托管服务器：项目、密钥、配额、用量、自带模型密钥、控制台。尚未上线。 |
 | [评估](apps/eval) | 在演示应用上用模拟用户运行真实导览，按目标打分；在 CI 中运行。 |
 | [演示](apps/demo) | 一个用到以上全部内容的小型 CRM，无需 API 密钥即可运行。 |
 

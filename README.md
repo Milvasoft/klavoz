@@ -61,7 +61,7 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 - **Cheaper the more it is used:** steps that led one user to the goal are shown to the next without the model, per version of
   your app. [Cost](packages/server/README.md#cost).
 - **A guide, not a chatbot:** the built-in chat only helps with your app and turns everything else away.
-- **Self-hosted:** one Node server (`npx @klavoz/server` or Docker). A hosted version, [Klavoz Cloud](apps/cloud), is on the way.
+- **Self-hosted:** one Node server (`npx @klavoz/server` or Docker). A hosted version, Klavoz Cloud, is on the way.
 - **Tested on real tours:** every change runs simulated users through [15 goals](apps/eval) on the demo; Claude Haiku 5.5 reaches all 15.
 - **Fast and small:** about 1-2 seconds of model time per step with Claude Haiku 5.5, measured with simulated users.
 
@@ -79,7 +79,6 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 | [Python](adapters/python), [.NET](adapters/dotnet) | The server for a Python (ASGI, FastAPI) or ASP.NET Core backend, same routes and prompts. |
 | [Chrome extension](apps/extension) | For the app's owner: try Klavoz on your app without code, record tags and goals, watch tours. |
 | [Agent skill](skills/klavoz) | For coding agents: write UI that Klavoz can guide through. |
-| [Klavoz Cloud](apps/cloud) | The hosted server, for many apps: projects, keys, quotas, usage, bring your own model key, a console. Not live yet. |
 | [Evals](apps/eval) | Real tours on the demo with simulated users, scored per goal; runs in CI. |
 | [Demo](apps/demo) | A small CRM that uses everything above; runs without an API key. |
 

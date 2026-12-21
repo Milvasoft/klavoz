@@ -228,7 +228,7 @@ The webhook gets the request as JSON, plus `text` (readable, which Slack shows a
 
 `onUsage(usage, request)` is called after every tour step (also steps shown again without the model) and chat answer, with the
 model, tokens, cost and whether it was replayed or failed. Use it to bill or to count per customer; an error in it is logged and
-the request goes on. [Klavoz Cloud](https://github.com/Milvasoft/klavoz/tree/master/apps/cloud) meters with it.
+the request goes on. Klavoz Cloud, the hosted version, meters with it.
 
 ## Docker
 

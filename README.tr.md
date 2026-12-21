@@ -63,7 +63,7 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 - **Kullanıldıkça ucuzlar:** bir kullanıcıyı hedefe götüren adımlar, sonrakine model çağrılmadan gösterilir. Bu, uygulamanın her
   sürümü için ayrı tutulur. [Maliyet](packages/server/README.md#cost).
 - **Rehberdir, sohbet botu değil:** hazır sohbet yalnızca uygulaman hakkında yardım eder, başka her şeyi geri çevirir.
-- **Kendi sunucunda çalışır:** tek bir Node sunucusu (`npx @klavoz/server` veya Docker). Barındırılan sürüm, [Klavoz Cloud](apps/cloud), yolda.
+- **Kendi sunucunda çalışır:** tek bir Node sunucusu (`npx @klavoz/server` veya Docker). Barındırılan sürüm, Klavoz Cloud, yolda.
 - **Gerçek turlarla test edilir:** her değişiklikte simüle kullanıcılar demoda [15 hedefi](apps/eval) dener; Claude Haiku 5.5 15'ine de ulaşıyor.
 - **Hızlı ve küçük:** Claude Haiku 5.5 ile adım başına yaklaşık 1-2 saniye model süresi; simüle kullanıcılarla ölçüldü.
 
@@ -81,7 +81,6 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 | [Python](adapters/python), [.NET](adapters/dotnet) | Python (ASGI, FastAPI) veya ASP.NET Core arka ucu için sunucu; aynı uçlar, aynı istemler. |
 | [Chrome eklentisi](apps/extension) | Uygulamanın sahibi için: Klavoz'u kod yazmadan dene, etiket ve hedef kaydet, turları izle. |
 | [Ajan skill'i](skills/klavoz) | Kodlama ajanları için: Klavoz'un yol gösterebileceği arayüzler yaz. |
-| [Klavoz Cloud](apps/cloud) | Birçok uygulama için barındırılan sunucu: projeler, anahtarlar, kotalar, kullanım, kendi model anahtarın, konsol. Henüz yayında değil. |
 | [Değerlendirme](apps/eval) | Demoda simüle kullanıcılarla gerçek turlar, hedef başına puanlanır; CI'da çalışır. |
 | [Demo](apps/demo) | Yukarıdakilerin hepsini kullanan küçük bir CRM; API anahtarı olmadan çalışır. |
 
