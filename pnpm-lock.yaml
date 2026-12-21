@@ -18,6 +18,22 @@ importers:
         specifier: ^3.2.0
         version: 3.2.7(@types/node@22.20.8)(happy-dom@18.0.1)(terser@5.51.4)
 
+  apps/cloud:
+    dependencies:
+      '@klavoz/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+      '@klavoz/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      klavoz:
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.8
+
   apps/demo:
     dependencies:
       '@klavoz/react':
