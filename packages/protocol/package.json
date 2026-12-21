@@ -1,6 +1,6 @@
 {
   "name": "@klavoz/protocol",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Klavoz shared contract: types, the tour step prompt, the answer parser and the show_me tool definitions.",
   "license": "Apache-2.0",
   "author": "Milvasoft",
