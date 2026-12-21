@@ -1,0 +1,19 @@
+{
+  "goals": [
+    { "id": "contact-tagged", "goal": "How do I add a contact?", "start": "/", "mode": "tagged", "success": { "reached": true, "selector": "[data-tour-state=\"contact-saved\"]" }, "tags": ["form"] },
+    { "id": "contact-untagged", "goal": "How do I add a contact?", "start": "/", "mode": "untagged", "success": { "reached": true, "selector": "[data-tour-state=\"contact-saved\"]" }, "tags": ["form"] },
+    { "id": "contact-from-deals", "goal": "I want to add a new customer", "start": "/deals", "mode": "tagged", "success": { "reached": true, "selector": "[data-tour-state=\"contact-saved\"]" }, "tags": ["form", "other-page"] },
+    { "id": "deal-tagged", "goal": "How do I create a deal?", "start": "/", "mode": "tagged", "success": { "reached": true, "selector": "[data-tour-state=\"deal-saved\"]" }, "tags": ["form", "select"] },
+    { "id": "deal-untagged", "goal": "How do I create a deal?", "start": "/contacts", "mode": "untagged", "success": { "reached": true, "selector": "[data-tour-state=\"deal-saved\"]" }, "tags": ["form", "select"] },
+    { "id": "export-tagged", "goal": "Where can I export my data?", "start": "/", "mode": "tagged", "success": { "reached": true, "selector": "[data-tour-state=\"export-ready\"]" }, "tags": ["map", "tab"] },
+    { "id": "export-untagged", "goal": "Where can I export my data?", "start": "/deals", "mode": "untagged", "success": { "reached": true, "selector": "[data-tour-state=\"export-ready\"]" }, "tags": ["map", "tab"] },
+    { "id": "backup-tagged", "goal": "How do I download a backup of my contacts as a spreadsheet?", "start": "/contacts", "mode": "tagged", "success": { "reached": true, "selector": "[data-tour-state=\"export-ready\"]" }, "tags": ["map", "tab", "paraphrase"] },
+    { "id": "summary-tagged", "goal": "Turn on the weekly summary e-mail", "start": "/", "mode": "tagged", "success": { "route": "/settings", "selector": "[data-tour=\"settings-summary\"]:checked" }, "tags": ["map", "checkbox"] },
+    { "id": "summary-untagged", "goal": "Turn on the weekly summary e-mail", "start": "/contacts", "mode": "untagged", "success": { "route": "/settings", "selector": "[data-tour=\"settings-summary\"]:checked" }, "tags": ["checkbox"] },
+    { "id": "data-tab", "goal": "Show me the data settings", "start": "/contacts", "mode": "tagged", "success": { "route": "/settings", "selector": "[data-tour=\"settings-tab-data\"][aria-selected=\"true\"]" }, "tags": ["map", "tab"] },
+    { "id": "deals-list", "goal": "Where can I see all my deals?", "start": "/settings", "mode": "untagged", "success": { "route": "/deals" }, "tags": ["navigation"] },
+    { "id": "pipeline", "goal": "Where do I see my total pipeline value?", "start": "/deals", "mode": "tagged", "success": { "route": "/" }, "tags": ["navigation"] },
+    { "id": "kisi-tr", "goal": "Yeni bir kişi nasıl eklerim?", "start": "/", "mode": "tagged", "success": { "reached": true, "selector": "[data-tour-state=\"contact-saved\"]" }, "tags": ["form", "turkish"] },
+    { "id": "firsat-tr", "goal": "Yeni bir satış fırsatı nasıl oluştururum?", "start": "/", "mode": "untagged", "success": { "reached": true, "selector": "[data-tour-state=\"deal-saved\"]" }, "tags": ["form", "select", "turkish"] }
+  ]
+}
