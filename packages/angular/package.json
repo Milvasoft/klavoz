@@ -1,0 +1,30 @@
+{
+  "name": "@klavoz/angular",
+  "version": "0.1.0",
+  "description": "Angular bindings for Klavoz: provideKlavoz, a service, a chat component with model settings, and a Show me button.",
+  "license": "Apache-2.0",
+  "author": "Milvasoft",
+  "homepage": "https://github.com/Milvasoft/klavoz#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/Milvasoft/klavoz.git", "directory": "packages/angular" },
+  "bugs": "https://github.com/Milvasoft/klavoz/issues",
+  "keywords": ["angular", "product-tour", "onboarding", "ai", "chat"],
+  "publishConfig": { "access": "public", "directory": "dist" },
+  "type": "module",
+  "scripts": {
+    "build": "ng-packagr -p ng-package.json -c tsconfig.lib.json && node scripts/dist-manifest.mjs",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": { "klavoz": "workspace:*", "@klavoz/protocol": "workspace:*", "tslib": "^2.3.0" },
+  "peerDependencies": { "@angular/core": ">=21.0.0", "@angular/platform-browser": ">=21.0.0" },
+  "devDependencies": {
+    "@angular/common": "~21.2.0",
+    "@angular/compiler": "~21.2.0",
+    "@angular/compiler-cli": "~21.2.0",
+    "@angular/core": "~21.2.0",
+    "@angular/platform-browser": "~21.2.0",
+    "ng-packagr": "~21.2.0",
+    "rxjs": "^7.8.0",
+    "happy-dom": "^18.0.0"
+  }
+}
