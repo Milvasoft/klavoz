@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "declaration": true, "declarationMap": false, "sourceMap": true, "inlineSources": true, "types": [] },
+  "include": ["src"],
+  "angularCompilerOptions": { "compilationMode": "partial", "strictTemplates": true, "strictInjectionParameters": true, "strictInputAccessModifiers": true }
+}
