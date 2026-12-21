@@ -220,6 +220,44 @@ klavoz.on('tour:step', e => console.log(e.number, e.step.metrics))
 klavoz.on('tour:end', e => analytics.track('tour', e))
 ```
 
+**Questions nobody answered.** The server keeps each question with how its tours ended (masked, no screen). `GET /v1/tour/goals`
+(admin key; `?missed=1` for only the ones that did not get there) lists them, most missed first, with the page where users stopped
+and the last step they saw. This is where your UI confuses people. The Chrome extension shows it in its Watch tab. Turn it off with
+`goalLog: false` (`KLAVOZ_GOAL_LOG=0`).
+
+## 7. When the tour is not enough
+
+**Do it for me.** `startTour({ goal, act: true })` (or `<ShowMeButton act />`) clicks the steps for the user, one by one, slowly
+enough to follow. The user still types every value, and does every step that deletes, pays, sends or publishes (English and Turkish
+words, and anything inside `data-tour-act="never"`). The bubble has a Pause button.
+
+**Write to support.** When a tour stops short, the bubble offers "Write to support": the user adds a note, and the goal, the page and
+the steps shown go to a person. Either the server passes it on:
+
+```json
+{ "handoffWebhook": "https://hooks.slack.com/services/..." }
+```
+
+(`handoff: { webhook, headers, send }` in code, `KLAVOZ_HANDOFF_WEBHOOK` in the environment; the webhook gets the request as JSON with a
+readable `text`, which Slack shows as it is) or the app handles it:
+
+```ts
+createKlavoz({ server, handoff: { user: { id: user.id, email: user.email }, onRequest: r => helpdesk.open(r) } })
+```
+
+`handoff.user` goes to support only, never to the model. `klavoz.requestHandoff({ note })` opens one from your own UI.
+
+**Help before they ask.** With `assist: true`, Klavoz offers a tour when someone clicks the same thing again and again, sees the same
+error twice within a minute, or (with `idleMs`) leaves a half-filled form. The offer is a small card where the user writes what they
+want; nothing is sent before that. One offer per page every ten minutes, three per visit at most. `onStuck` lets you show your own help
+instead (return `false`), and the `assist:stuck` event lets you count it.
+
+**What's new.** Show the changes of a release once per browser, each with a Show me:
+
+```ts
+klavoz.announce({ id: '2.4.0', items: [{ text: 'Export to Excel', goal: 'Export my deals to Excel', hint: 'Deals, then Export' }] })
+```
+
 ## Mobile apps
 
 [`@klavoz/react-native`](../packages/react-native) (beta, Android) does in a React Native app what `@klavoz/react` does on the web,
@@ -242,6 +280,9 @@ A web app inside a web view is a web page: use the normal packages there.
 - Other text on the screen is sent as it is: the labels of buttons and links, headings, messages and dialog texts. If
   they show names of people or companies, the model sees them. Keep such parts out with the `ignore` selector, or use a
   local model.
-- The user's question, the chat messages and the `userData` you pass are sent without masking.
+- The user's question, the chat messages and the `userData` you pass are not masked by Klavoz itself.
+- Your own masking runs over everything that leaves the browser, after Klavoz's: the screen, the question and the chat messages.
+  `mask: text => text.replace(/INV-\d+/g, '[invoice]')`.
+- `klavoz.preview(goal)` returns exactly what the next step would send from the screen as it is now: look at it before going live.
 - Klavoz's own UI and anything matching the `ignore` selector are never read.
-- The model only points; it never clicks or types for the user.
+- The model only points. Only in "do it for me" mode does Klavoz click, and never types for the user.
