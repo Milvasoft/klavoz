@@ -644,7 +644,7 @@ export class TourEngine {
   private place(): void {
     const { spot, bubble } = this
     if (!spot || !bubble) return
-    const rect = this.status === 'step' ? this.rect : null
+    const rect = this.status === 'step' && !this.help ? this.rect : null
     if (rect && (rect.width > 0 || rect.height > 0)) {
       spot.hidden = false
       Object.assign(spot.style, { top: `${rect.top - PAD}px`, left: `${rect.left - PAD}px`, width: `${rect.width + PAD * 2}px`, height: `${rect.height + PAD * 2}px` })

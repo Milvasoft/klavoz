@@ -108,7 +108,7 @@ export function startAssist(options: AssistOptions, deps: AssistDeps): () => voi
 function showOffer(deps: AssistDeps, onClose: () => void): { remove(): void } {
   const L = deps.labels
   const layer = createLayer('assist', CARD_CSS, deps.theme)
-  layer.host.style.bottom = '20px'
+  layer.host.style.bottom = '88px'
   layer.host.style.right = '20px'
   const close = () => { layer.remove(); onClose() }
   const input = h('input', { class: 'input', type: 'text', placeholder: L.placeholder, 'aria-label': L.placeholder })
