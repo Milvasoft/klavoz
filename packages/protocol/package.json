@@ -18,6 +18,7 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "export-prompts": "tsup scripts/export-prompts.ts --format esm --platform node --out-dir node_modules/.export-prompts --silent && node node_modules/.export-prompts/export-prompts.js"
   }
 }
