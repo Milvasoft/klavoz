@@ -38,7 +38,12 @@ createKlavozServer({
 
 ### A backend in another language
 
-No Node server is needed. Answer `POST /v1/tour/next` and `/v1/tour/finish` yourself, in the shapes of
+**Python or .NET:** use the ready ports, [`klavoz-server`](../adapters/python) (ASGI, FastAPI) and
+[`Klavoz.Server`](../adapters/dotnet) (`app.MapKlavoz("/klavoz", ...)` in ASP.NET Core). They answer the same routes with the same
+prompts, checked against the Node server's own answers. Replay, the file and Redis stores, the questions report and handoff are
+Node-only for now.
+
+Any other language: no Node server is needed. Answer `POST /v1/tour/next` and `/v1/tour/finish` yourself, in the shapes of
 [`@klavoz/protocol`](../packages/protocol/src/types.ts), with your own LLM client:
 
 1. At build time, write the system prompt to a file with `tourInstructions({ app, places }, '', Infinity)` from

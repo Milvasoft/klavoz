@@ -60,3 +60,28 @@ jobs:
           name: eval-smoke-report
           path: apps/eval/reports/latest
           if-no-files-found: ignore
+
+  python-adapter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: adapters/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -e '.[dev]' || pip install -e . pytest pytest-asyncio
+      - run: pytest -q
+
+  dotnet-adapter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: adapters/dotnet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet test

@@ -78,6 +78,7 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 | [`@klavoz/server`](packages/server) | Tur ve sohbet uçları, model sağlayıcıları, istatistikler, CLI ve Docker. |
 | [`@klavoz/protocol`](packages/protocol) | Ortak sözleşme: tipler, adım istemi ve ayrıştırıcısı, `show_me` araç tanımları. |
 | [`@klavoz/scan`](packages/scan) | `klavoz-scan`: uygulamanı ekransız Chrome'da açar ve riskli hiçbir şeye tıklamadan ilk `klavoz.map.json`'u yazar. |
+| [Python](adapters/python), [.NET](adapters/dotnet) | Python (ASGI, FastAPI) veya ASP.NET Core arka ucu için sunucu; aynı uçlar, aynı istemler. |
 | [Chrome eklentisi](apps/extension) | Uygulamanın sahibi için: Klavoz'u kod yazmadan dene, etiket ve hedef kaydet, turları izle. |
 | [Ajan skill'i](skills/klavoz) | Kodlama ajanları için: Klavoz'un yol gösterebileceği arayüzler yaz. |
 | [Klavoz Cloud](apps/cloud) | Birçok uygulama için barındırılan sunucu: projeler, anahtarlar, kotalar, kullanım, kendi model anahtarın, konsol. Henüz yayında değil. |

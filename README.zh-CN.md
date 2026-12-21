@@ -69,6 +69,7 @@ Klavoz 用语言模型实时编写应用内的产品导览。当用户问“这�
 | [`@klavoz/server`](packages/server) | 导览与聊天接口、模型提供商、统计、CLI 和 Docker。 |
 | [`@klavoz/protocol`](packages/protocol) | 共享协议：类型、步骤提示词与解析器、`show_me` 工具定义。 |
 | [`@klavoz/scan`](packages/scan) | `klavoz-scan`：在无头 Chrome 中打开你的应用，不点击任何有风险的东西，生成第一份 `klavoz.map.json`。 |
+| [Python](adapters/python)、[.NET](adapters/dotnet) | 面向 Python（ASGI、FastAPI）或 ASP.NET Core 后端的服务器，路由和提示词相同。 |
 | [Chrome 扩展](apps/extension) | 面向应用所有者：无需写代码即可在自己的应用上试用 Klavoz，录制标签和目标，观察导览。 |
 | [智能体技能](skills/klavoz) | 面向编程智能体：编写 Klavoz 能够引导的界面。 |
 | [Klavoz Cloud](apps/cloud) | 面向多个应用的托管服务器：项目、密钥、配额、用量、自带模型密钥、控制台。尚未上线。 |

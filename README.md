@@ -76,6 +76,7 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 | [`@klavoz/server`](packages/server) | Tour and chat endpoints, model providers, stats, CLI and Docker. |
 | [`@klavoz/protocol`](packages/protocol) | The shared contract: types, the step prompt and parser, the `show_me` tool definitions. |
 | [`@klavoz/scan`](packages/scan) | `klavoz-scan`: opens your app in headless Chrome and writes a first `klavoz.map.json`, without clicking anything risky. |
+| [Python](adapters/python), [.NET](adapters/dotnet) | The server for a Python (ASGI, FastAPI) or ASP.NET Core backend, same routes and prompts. |
 | [Chrome extension](apps/extension) | For the app's owner: try Klavoz on your app without code, record tags and goals, watch tours. |
 | [Agent skill](skills/klavoz) | For coding agents: write UI that Klavoz can guide through. |
 | [Klavoz Cloud](apps/cloud) | The hosted server, for many apps: projects, keys, quotas, usage, bring your own model key, a console. Not live yet. |
