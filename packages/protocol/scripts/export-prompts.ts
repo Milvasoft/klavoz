@@ -1,5 +1,6 @@
 /**
- * Writes adapters/shared/prompts.json and adapters/shared/golden/protocol.json for the .NET and Python server adapters.
+ * Writes adapters/shared/prompts.json and adapters/shared/golden/protocol.json for the .NET and Python server adapters, and
+ * a copy of prompts.json inside the Python package (a wheel can only hold files from its own folder).
  * Run after changing the prompt: pnpm --filter @klavoz/protocol export-prompts
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -13,4 +14,5 @@ const write = (path: string, value: unknown) => {
   console.log(`wrote ${path}`)
 }
 write(resolve(shared, 'prompts.json'), buildPrompts())
+write(resolve(shared, '../python/src/klavoz_server/prompts.json'), buildPrompts())
 write(resolve(shared, 'golden/protocol.json'), buildGolden())
