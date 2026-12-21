@@ -7,13 +7,15 @@
 
 **English** · [Türkçe](README.tr.md) · [简体中文](README.zh-CN.md)
 
+[![CI](https://github.com/Milvasoft/klavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/Milvasoft/klavoz/actions/workflows/ci.yml)
+
 **Ask how, and Klavoz shows you, step by step, on your own screen.**
 
 Klavoz writes in-app product tours live with a language model. When a user asks "How do I do this?", it
 reads the screen they are on now, points at the one thing to do next, waits for them to do it, then reads the screen
 again. Nobody writes or maintains tours, and the steps use the user's own data ("pick your order-api connection").
 
-For web apps, with or without React, and for React Native apps (beta, Android).
+For web apps (React, Vue, Angular, Svelte or none) and for React Native apps (beta, Android).
 
 **[klavoz.milvasoft.com](https://klavoz.milvasoft.com)**: ask the page itself and it shows you around.
 
@@ -39,10 +41,16 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 - **Live, not scripted:** one step at a time from the real screen. If the user wanders off, the tour follows them.
 - **Safe by design:** field values never leave the browser or phone (only filled or empty); e-mails, long numbers, ids and
   tokens in labels are masked (names shown in buttons or headings are not: leave those areas out with `ignore`);
-  the model can only point at elements that are on the screen, and it never clicks for the user.
+  the model can only point at elements that are on the screen. Your own masking runs on top, and `preview()` shows what would be sent.
+- **Shows, or does it for them:** in "do it for me" mode Klavoz clicks the steps itself, slowly enough to follow. The user still
+  types every value and does every step that deletes, pays, sends or publishes.
+- **Knows when to call a person:** a stopped tour offers "Write to support" with the goal and the steps attached, to your help
+  desk or a webhook. With `assist`, it offers help when someone clicks the same thing again and again or sees the same error.
+- **Tells you where your UI confuses people:** the questions whose tours did not get there, with the page where users stopped.
+  Plus a "what's new" card whose items each start a tour.
 - **Finds what is not on the screen:** a small map next to your code tells it what is on other pages, in tabs and menus (web).
 - **Made for AI-written code:** an [agent skill](skills/klavoz) tags new UI and keeps the map current while your coding
-  agent works.
+  agent works, and [`klavoz-scan`](packages/scan) writes the first map of an existing app.
 - **Fits any chat:** a ready chat component with model settings (web), a `show_me` tool for your own LLM, or a single
   "Show me" button next to your chat.
 - **Any model:** Anthropic, OpenAI, Gemini, Azure OpenAI, Amazon Bedrock, Mistral, Groq, DeepSeek, xAI, OpenRouter and
@@ -53,7 +61,8 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 - **Cheaper the more it is used:** steps that led one user to the goal are shown to the next without the model, per version of
   your app. [Cost](packages/server/README.md#cost).
 - **A guide, not a chatbot:** the built-in chat only helps with your app and turns everything else away.
-- **Self-hosted:** one Node server (`npx @klavoz/server` or Docker). A hosted version is planned.
+- **Self-hosted:** one Node server (`npx @klavoz/server` or Docker). A hosted version, [Klavoz Cloud](apps/cloud), is on the way.
+- **Tested on real tours:** every change runs simulated users through [15 goals](apps/eval) on the demo; Claude Haiku 5.5 reaches all 15.
 - **Fast and small:** about 1-2 seconds of model time per step with Claude Haiku 5.5, measured with simulated users.
 
 ## Packages
@@ -62,11 +71,15 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 |---|---|
 | [`klavoz`](packages/core) | Browser engine: screen reading, the tour loop, spotlight and bubble, headless chat client, a `<script>` build. |
 | [`@klavoz/react`](packages/react) | `KlavozProvider`, `useKlavoz`, `<KlavozChat>`, `<ShowMeButton>`. |
+| [`@klavoz/vue`](packages/vue), [`@klavoz/angular`](packages/angular), [`@klavoz/svelte`](packages/svelte) | The same for Vue 3, Angular 21+ and Svelte 5: setup, chat and Show me button. |
 | [`@klavoz/react-native`](packages/react-native) | Beta, Android: the tour engine, spotlight, bubble and question button for React Native apps. |
 | [`@klavoz/server`](packages/server) | Tour and chat endpoints, model providers, stats, CLI and Docker. |
 | [`@klavoz/protocol`](packages/protocol) | The shared contract: types, the step prompt and parser, the `show_me` tool definitions. |
+| [`@klavoz/scan`](packages/scan) | `klavoz-scan`: opens your app in headless Chrome and writes a first `klavoz.map.json`, without clicking anything risky. |
 | [Chrome extension](apps/extension) | For the app's owner: try Klavoz on your app without code, record tags and goals, watch tours. |
 | [Agent skill](skills/klavoz) | For coding agents: write UI that Klavoz can guide through. |
+| [Klavoz Cloud](apps/cloud) | The hosted server, for many apps: projects, keys, quotas, usage, bring your own model key, a console. Not live yet. |
+| [Evals](apps/eval) | Real tours on the demo with simulated users, scored per goal; runs in CI. |
 | [Demo](apps/demo) | A small CRM that uses everything above; runs without an API key. |
 
 ## Quick start
@@ -90,7 +103,7 @@ export function App() {
 }
 ```
 
-No React? One tag:
+Vue, Angular or Svelte: the same with [`@klavoz/vue`](packages/vue), [`@klavoz/angular`](packages/angular) or [`@klavoz/svelte`](packages/svelte). No framework? One tag:
 
 ```html
 <script src="https://unpkg.com/klavoz/dist/klavoz.iife.js" data-server="http://localhost:8787" data-launcher></script>

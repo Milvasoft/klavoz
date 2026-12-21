@@ -7,13 +7,15 @@
 
 [English](README.md) · **Türkçe** · [简体中文](README.zh-CN.md)
 
+[![CI](https://github.com/Milvasoft/klavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/Milvasoft/klavoz/actions/workflows/ci.yml)
+
 **Nasıl yapılacağını sor, Klavoz kendi ekranında adım adım göstersin.**
 
 Klavoz, uygulama içi ürün turlarını bir dil modeliyle canlı yazar. Kullanıcı "Bunu nasıl yaparım?" diye sorunca o an
 bulunduğu ekranı okur, sıradaki tek adımı gösterir, kullanıcının yapmasını bekler ve ekranı yeniden okur. Kimse tur yazmaz,
 kimse tur bakımı yapmaz. Adımlarda kullanıcının kendi verisi geçer ("order-api bağlantını seç").
 
-React'li ya da React'siz web uygulamaları ve React Native uygulamaları (beta, Android) için.
+Web uygulamaları (React, Vue, Angular, Svelte ya da hiçbiri) ve React Native uygulamaları (beta, Android) için.
 
 **[klavoz.milvasoft.com/tr](https://klavoz.milvasoft.com/tr)**: sayfanın kendisine sor, sana etrafı göstersin.
 
@@ -39,11 +41,18 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 - **Senaryo değil, canlı:** gerçek ekrana bakarak her seferinde tek adım. Kullanıcı başka yere saparsa tur onu takip eder.
 - **Tasarımı gereği güvenli:** alanlara yazılanlar tarayıcıdan veya telefondan hiç çıkmaz (yalnızca dolu mu boş mu bilgisi gider).
   Etiketlerdeki e-postalar, uzun numaralar, kimlikler ve token'lar maskelenir. Düğme ve başlıklarda görünen isimler maskelenmez;
-  o bölümleri `ignore` ile dışarıda bırak. Model yalnızca ekranda olan öğeleri gösterebilir ve kullanıcının yerine asla tıklamaz.
+  o bölümleri `ignore` ile dışarıda bırak. Model yalnızca ekranda olan öğeleri gösterebilir. Kendi maskelemen bunun üstüne çalışır,
+  `preview()` ne gönderileceğini gösterir.
+- **Gösterir ya da senin yerine yapar:** "benim yerime yap" modunda Klavoz adımları kendisi, izlenebilecek hızda tıklar. Değerleri
+  yine kullanıcı yazar; silen, ödeyen, gönderen ya da yayınlayan adımları da yine kullanıcı yapar.
+- **Ne zaman bir insana devredeceğini bilir:** yarım kalan tur, hedef ve adımlarla birlikte "Destek ekibine yaz" önerir; bu, yardım
+  masana ya da bir webhook'a gider. `assist` açıkken, biri aynı yere tekrar tekrar tıklarsa ya da aynı hatayı görürse yardım önerir.
+- **Arayüzünün nerede kafa karıştırdığını söyler:** turu hedefe varmayan sorular, kullanıcıların durduğu sayfayla birlikte.
+  Ayrıca her maddesi bir tur başlatan bir "yenilikler" kartı.
 - **Ekranda olmayanı da bulur:** kodunun yanındaki küçük bir harita, başka sayfalarda, sekmelerde ve menülerde ne olduğunu
   anlatır (web).
 - **AI ile yazılan koda uygun:** bir [ajan skill'i](skills/klavoz), kodlama ajanın çalışırken yeni arayüzü etiketler ve haritayı
-  güncel tutar.
+  güncel tutar. [`klavoz-scan`](packages/scan) de var olan bir uygulamanın ilk haritasını yazar.
 - **Her sohbete uyar:** model ayarları olan hazır bir sohbet bileşeni (web), kendi LLM'in için `show_me` aracı ya da sohbetinin
   yanında tek bir "Göster" düğmesi.
 - **Her modelle çalışır:** Anthropic, OpenAI, Gemini, Azure OpenAI, Amazon Bedrock, Mistral, Groq, DeepSeek, xAI, OpenRouter ve
@@ -54,7 +63,8 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 - **Kullanıldıkça ucuzlar:** bir kullanıcıyı hedefe götüren adımlar, sonrakine model çağrılmadan gösterilir. Bu, uygulamanın her
   sürümü için ayrı tutulur. [Maliyet](packages/server/README.md#cost).
 - **Rehberdir, sohbet botu değil:** hazır sohbet yalnızca uygulaman hakkında yardım eder, başka her şeyi geri çevirir.
-- **Kendi sunucunda çalışır:** tek bir Node sunucusu (`npx @klavoz/server` veya Docker). Barındırılan bir sürüm planlanıyor.
+- **Kendi sunucunda çalışır:** tek bir Node sunucusu (`npx @klavoz/server` veya Docker). Barındırılan sürüm, [Klavoz Cloud](apps/cloud), yolda.
+- **Gerçek turlarla test edilir:** her değişiklikte simüle kullanıcılar demoda [15 hedefi](apps/eval) dener; Claude Haiku 5.5 15'ine de ulaşıyor.
 - **Hızlı ve küçük:** Claude Haiku 5.5 ile adım başına yaklaşık 1-2 saniye model süresi; simüle kullanıcılarla ölçüldü.
 
 ## Paketler
@@ -63,11 +73,15 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 |---|---|
 | [`klavoz`](packages/core) | Tarayıcı motoru: ekran okuma, tur döngüsü, vurgu ve baloncuk, arayüzsüz sohbet istemcisi, `<script>` sürümü. |
 | [`@klavoz/react`](packages/react) | `KlavozProvider`, `useKlavoz`, `<KlavozChat>`, `<ShowMeButton>`. |
+| [`@klavoz/vue`](packages/vue), [`@klavoz/angular`](packages/angular), [`@klavoz/svelte`](packages/svelte) | Aynısı Vue 3, Angular 21+ ve Svelte 5 için: kurulum, sohbet ve Göster düğmesi. |
 | [`@klavoz/react-native`](packages/react-native) | Beta, Android: React Native uygulamaları için tur motoru, vurgu, baloncuk ve soru düğmesi. |
 | [`@klavoz/server`](packages/server) | Tur ve sohbet uçları, model sağlayıcıları, istatistikler, CLI ve Docker. |
 | [`@klavoz/protocol`](packages/protocol) | Ortak sözleşme: tipler, adım istemi ve ayrıştırıcısı, `show_me` araç tanımları. |
+| [`@klavoz/scan`](packages/scan) | `klavoz-scan`: uygulamanı ekransız Chrome'da açar ve riskli hiçbir şeye tıklamadan ilk `klavoz.map.json`'u yazar. |
 | [Chrome eklentisi](apps/extension) | Uygulamanın sahibi için: Klavoz'u kod yazmadan dene, etiket ve hedef kaydet, turları izle. |
 | [Ajan skill'i](skills/klavoz) | Kodlama ajanları için: Klavoz'un yol gösterebileceği arayüzler yaz. |
+| [Klavoz Cloud](apps/cloud) | Birçok uygulama için barındırılan sunucu: projeler, anahtarlar, kotalar, kullanım, kendi model anahtarın, konsol. Henüz yayında değil. |
+| [Değerlendirme](apps/eval) | Demoda simüle kullanıcılarla gerçek turlar, hedef başına puanlanır; CI'da çalışır. |
 | [Demo](apps/demo) | Yukarıdakilerin hepsini kullanan küçük bir CRM; API anahtarı olmadan çalışır. |
 
 ## Hızlı başlangıç
@@ -91,7 +105,7 @@ export function App() {
 }
 ```
 
-React yok mu? Tek etiket yeter:
+Vue, Angular veya Svelte: aynısı [`@klavoz/vue`](packages/vue), [`@klavoz/angular`](packages/angular) veya [`@klavoz/svelte`](packages/svelte) ile. Çatı yok mu? Tek etiket yeter:
 
 ```html
 <script src="https://unpkg.com/klavoz/dist/klavoz.iife.js" data-server="http://localhost:8787" data-launcher></script>
