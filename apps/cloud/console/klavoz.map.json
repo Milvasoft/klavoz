@@ -1,0 +1,28 @@
+{
+  "places": [
+    { "tour": "nav-projects", "label": "Klavoz Cloud", "does": "The list of projects with this month's usage, steps, chat answers and cost; home page" },
+    { "tour": "nav-new-project", "label": "New project", "does": "Create a new project for a customer's app and get its admin key and install snippet", "needs": "operator sign-in" },
+    { "tour": "sign-out", "label": "Sign out", "does": "Sign out of the console, log out" },
+    { "tour": "projects-new", "label": "New project", "route": "#/projects", "open": ["nav-projects"], "does": "Create a project from the projects list", "needs": "operator sign-in" },
+    { "tour": "project-tab-settings", "label": "Settings", "route": "#/p/:id/settings", "does": "Project settings: app name and description, goals, allowed origins, chat and tour model, plan and quota, keys, own model key" },
+    { "tour": "project-tab-map", "label": "Map", "route": "#/p/:id/settings", "does": "Upload, edit and check the app's klavoz.map.json" },
+    { "tour": "project-tab-usage", "label": "Usage", "route": "#/p/:id/settings", "does": "This month's tour steps, chat answers, tokens and cost against the quota, limits" },
+    { "tour": "project-tab-install", "label": "Install", "route": "#/p/:id/settings", "does": "The script tag and npm code to copy into the app, embed, install snippet" },
+    { "tour": "settings-save", "label": "Save", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Save the project's settings" },
+    { "tour": "settings-model-chat", "label": "Chat model", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Choose the model that answers chat questions, change the AI model" },
+    { "tour": "settings-model-tour", "label": "Tour model", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Choose the model that writes tour steps" },
+    { "tour": "settings-origin-add", "label": "Add", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Allow a site (origin, domain) to call the project, CORS" },
+    { "tour": "settings-plan", "label": "Plan", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Change the project's plan and its monthly limits, upgrade", "needs": "operator sign-in" },
+    { "tour": "settings-disabled", "label": "Stop this project", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Suspend or resume a project, block every request", "needs": "operator sign-in" },
+    { "tour": "keys-rotate-public", "label": "Rotate public key", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Make a new public key, regenerate, when the old one leaked" },
+    { "tour": "keys-rotate-admin", "label": "Rotate admin key", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Make a new admin key for signing in, reset a lost admin key" },
+    { "tour": "project-delete", "label": "Delete project", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Delete the project and its usage, remove", "needs": "operator sign-in" },
+    { "tour": "byok-save", "label": "Save key", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Bring your own key: use your own Anthropic or OpenAI API key, BYOK" },
+    { "tour": "byok-remove", "label": "Remove", "route": "#/p/:id/settings", "open": ["project-tab-settings"], "does": "Remove your own model API key", "needs": "an own key saved" },
+    { "tour": "map-upload", "label": "Load a file", "route": "#/p/:id/map", "open": ["project-tab-map"], "does": "Upload klavoz.map.json from a file" },
+    { "tour": "map-check", "label": "Check", "route": "#/p/:id/map", "open": ["project-tab-map"], "does": "Validate the map, find errors and warnings" },
+    { "tour": "map-save", "label": "Save map", "route": "#/p/:id/map", "open": ["project-tab-map"], "does": "Save the map so tours use it" },
+    { "tour": "install-copy", "label": "Copy", "route": "#/p/:id/install", "open": ["project-tab-install"], "does": "Copy the script tag to put in the app" },
+    { "tour": "install-copy-npm", "label": "Copy", "route": "#/p/:id/install", "open": ["project-tab-install"], "does": "Copy the npm install code for a bundled app" }
+  ]
+}

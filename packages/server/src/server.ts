@@ -15,6 +15,21 @@ export interface KlavozLogger {
   warn(msg: string): void
 }
 
+/** One model request done, for metering: a tour step (also one shown again without the model) or a chat answer. */
+export interface UsageEvent {
+  kind: 'tour-step' | 'chat'
+  /** The model's id, provider/model. */
+  model: string
+  inputTokens: number | null
+  outputTokens: number | null
+  /** USD from the model's price; null without a price. */
+  cost: number | null
+  /** A tour step shown again without the model (no tokens). */
+  replayed: boolean
+  /** The model answered, but the step could not be read (its tokens were still spent). */
+  failed: boolean
+}
+
 export interface KlavozServerOptions {
   /** App description and goal hints. */
   knowledge?: AppKnowledge
@@ -65,6 +80,8 @@ export interface KlavozServerOptions {
   logger?: KlavozLogger
   /** Prefix of every route, such as /klavoz. Default ''. */
   basePath?: string
+  /** Called after each tour step and chat answer with its tokens and cost, such as to meter a hosted project. */
+  onUsage?: (usage: UsageEvent, request: Request) => void
 }
 
 export interface HandoffOptions {
@@ -239,6 +256,11 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     }
   }
 
+  function used(usage: UsageEvent, request: Request) {
+    if (!options.onUsage) return
+    try { options.onUsage(usage, request) } catch (e) { warn(`Klavoz: onUsage failed: ${message(e)}`) }
+  }
+
   async function tourNext(request: Request): Promise<Response> {
     const body = tourNextRequest(await readJson(request))
     await store.ready
@@ -256,6 +278,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
       logger.info(`Tour ${body.tourId} (${mode}) step ${body.steps.length + 1}: screen ${Math.round(screenMs)} ms, shown again without the model, target ${again.target ?? 'none'}${again.done ? ' done' : ''}`)
       const { inventedTarget, ...shown } = again
       const result: TourStep = { ...shown, metrics: { modelMs: 0, inputTokens: 0, outputTokens: 0, cost: 0, model: option.id, inventedTarget, replayed: true } }
+      used({ kind: 'tour-step', model: option.id, inputTokens: 0, outputTokens: 0, cost: 0, replayed: true, failed: false }, request)
       return json(200, result)
     }
 
@@ -314,6 +337,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     const cost = costOf(option, completion.billedInputTokens ?? completion.inputTokens, completion.outputTokens)
     const screenMs = body.screenMs ?? 0
     stats.step(mode, { modelMs, screenMs, inputTokens: completion.inputTokens, outputTokens: completion.outputTokens, cost, failed: !step, invented: !!step?.inventedTarget })
+    used({ kind: 'tour-step', model: option.id, inputTokens: completion.inputTokens, outputTokens: completion.outputTokens, cost, replayed: false, failed: !step }, request)
 
     logger.info(`Tour ${body.tourId} (${mode}) step ${body.steps.length + 1}: screen ${Math.round(screenMs)} ms, model ${modelMs} ms, ` +
       `${ids.size} elements, ${completion.inputTokens ?? '?'}/${completion.outputTokens ?? '?'} tokens, cost ${cost === null ? 'n/a' : cost.toFixed(6)}, ` +
@@ -436,6 +460,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
             const modelMs = Math.round(performance.now() - started)
             const cost = costOf(option, inputTokens, outputTokens)
             send({ type: 'done', metrics: { modelMs, inputTokens, outputTokens, cost, model: option.id } })
+            used({ kind: 'chat', model: option.id, inputTokens, outputTokens, cost, replayed: false, failed: false }, request)
             logger.info(`Chat (${option.id}): model ${modelMs} ms, ${inputTokens ?? '?'}/${outputTokens ?? '?'} tokens, ` +
               `cost ${cost === null ? 'n/a' : cost.toFixed(6)}${tool ? ', show_me' : ''}`)
           } catch (e) {

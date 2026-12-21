@@ -1,5 +1,7 @@
 export { createKlavozServer } from './server.js'
-export type { KlavozServer, KlavozServerOptions, KlavozLogger, RequestInfo, HandoffOptions } from './server.js'
+export type { KlavozServer, KlavozServerOptions, KlavozLogger, RequestInfo, HandoffOptions, UsageEvent } from './server.js'
+export { checkMap } from './map.js'
+export type { MapCheck } from './map.js'
 export type { LimitOptions } from './limits.js'
 export type { ReplayOptions } from './replay.js'
 export type { StoreOptions } from './store.js'
