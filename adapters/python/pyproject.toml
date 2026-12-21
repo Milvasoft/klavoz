@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "klavoz-server"
+version = "0.1.0"
+description = "Klavoz server for Python: tour step and chat endpoints of the Klavoz in-app guide as an ASGI app (FastAPI, Starlette, any ASGI server)."
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "Milvasoft" }]
+requires-python = ">=3.9"
+dependencies = ["httpx>=0.24"]
+keywords = ["product-tour", "ai", "llm", "klavoz", "asgi", "fastapi"]
+classifiers = [
+  "Framework :: AsyncIO",
+  "Framework :: FastAPI",
+  "Programming Language :: Python :: 3",
+  "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/Milvasoft/klavoz"
+Source = "https://github.com/Milvasoft/klavoz/tree/master/adapters/python"
+Issues = "https://github.com/Milvasoft/klavoz/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/klavoz_server"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/klavoz_server", "tests", "examples", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

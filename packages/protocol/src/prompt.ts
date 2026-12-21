@@ -11,7 +11,8 @@ export const MAX_STEPS = 40
 /** The first line of the tour instructions; lets a test tell a tour call from the others. */
 export const TOUR_MARKER = 'You guide a user through a web app, one step at a time, on the screen they are on now.'
 
-const GENERIC_RULES = `You get the user's goal, the screen they are on now (its route, title, state and the elements they can use, each
+/** The rules of every tour step call, after the app and its places. Static: a backend in another language reads them from prompts.json. */
+export const TOUR_RULES = `You get the user's goal, the screen they are on now (its route, title, state and the elements they can use, each
 with an id), the steps shown so far with what the user did, and names from the user's own data. Answer with one JSON
 object and nothing else:
 
@@ -68,7 +69,7 @@ export function tourInstructions(knowledge?: AppKnowledge | null, goal = '', max
     ? `\n\n<app name="${cut(knowledge.app.name, 80)}">\n${cut(knowledge.app.description, 4000)}\n</app>`
     : ''
   const places = placesText(knowledge, goal, maxPlaces)
-  return `${TOUR_MARKER}${about}${places ? `\n\n${places}` : ''}\n\n${GENERIC_RULES}`
+  return `${TOUR_MARKER}${about}${places ? `\n\n${places}` : ''}\n\n${TOUR_RULES}`
 }
 
 /** The hints whose words appear in the goal (or every hint when none matches and there are few). */

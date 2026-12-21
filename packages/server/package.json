@@ -19,7 +19,8 @@
     "build": "tsup src/index.ts src/node.ts src/cli.ts --format esm --dts --clean --platform node",
     "start": "node dist/cli.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "export-golden": "pnpm --filter @klavoz/protocol build && tsup scripts/export-golden.ts --format esm --platform node --target node20 --out-dir node_modules/.export-golden --silent && node node_modules/.export-golden/export-golden.js"
   },
   "dependencies": { "@klavoz/protocol": "workspace:*" },
   "devDependencies": { "@types/node": "^22.0.0" }

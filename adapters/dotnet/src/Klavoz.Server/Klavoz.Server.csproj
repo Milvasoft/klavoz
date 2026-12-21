@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>Klavoz.Server</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <PackageId>Klavoz.Server</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Milvasoft</Authors>
+    <Description>Klavoz server for ASP.NET Core: the tour step and chat endpoints of the Klavoz in-app guide as minimal API endpoints (app.MapKlavoz), over Anthropic, OpenAI, OpenAI-compatible servers or a mock model.</Description>
+    <PackageTags>product-tour;ai;llm;klavoz;aspnetcore</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/Milvasoft/klavoz</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Milvasoft/klavoz</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The fixed prompt text, written by packages/protocol/scripts/export-prompts.ts. -->
+    <EmbeddedResource Include="..\..\..\shared\prompts.json" LogicalName="Klavoz.Server.prompts.json" Link="prompts.json" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <InternalsVisibleTo Include="Klavoz.Server.Tests" />
+  </ItemGroup>
+
+</Project>

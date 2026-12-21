@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Klavoz.Server/Klavoz.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Klavoz.Server.Tests/Klavoz.Server.Tests.csproj" />
+  </Folder>
+</Solution>
