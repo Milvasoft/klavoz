@@ -90,3 +90,7 @@ async function send(response: Response, res: ServerResponse, abort: AbortControl
     res.end()
   }
 }
+
+/** The JSON file the server keeps its data in, and its small Redis client: for apps built on the server, such as Klavoz Cloud. */
+export { JsonFile } from './file.js'
+export { redisClient } from './redis.js'

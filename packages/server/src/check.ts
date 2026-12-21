@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import type { AppPlace } from '@klavoz/protocol'
+import { checkMap } from './map.js'
 
 const CODE = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro', '.html', '.cshtml', '.razor', '.php', '.erb', '.ejs', '.hbs', '.twig', '.liquid'])
 const SKIP = new Set(['node_modules', 'dist', 'build', 'out', 'bin', 'obj', 'coverage', 'vendor', 'test', 'tests', '__tests__'])
@@ -58,12 +59,9 @@ export function checkPlaces(places: AppPlace[], files: CodeFile[]): CheckResult 
   const known = new Set(places.map(p => p.tour))
   // A tag may reach the element through a component's prop, so any quoted use of the name counts.
   const inCode = (name: string) => tags.has(name) || files.some(f => f.text.includes(`"${name}"`) || f.text.includes(`'${name}'`) || f.text.includes(`\`${name}\``))
-  for (const p of places) {
-    if (!inCode(p.tour)) errors.push(`${p.tour}: in the map, but no such tag in the code`)
-    for (const step of p.open ?? []) if (!known.has(step)) errors.push(`${p.tour}: opens through "${step}", which is not in the map`)
-    if (p.open?.includes(p.tour)) errors.push(`${p.tour}: opens through itself`)
-    if (!p.does) warnings.push(`${p.tour}: say what it does ("does"); that is how a question finds it`)
-  }
+  const map = checkMap(places, p => inCode(p.tour) ? [] : [`${p.tour}: in the map, but no such tag in the code`])
+  errors.push(...map.errors)
+  warnings.push(...map.warnings)
   for (const [name, at] of tags) if (!known.has(name) && !fields.has(name)) warnings.push(`${at}: tag "${name}" is not in the map`)
   return { errors, warnings, tags: tags.size }
 }
