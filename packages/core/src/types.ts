@@ -1,5 +1,5 @@
 import type {
-  ChatRequest, ServerConfig, ShowMeInput, StepOutcome, TourEndOutcome, TourMode, TourStep
+  ChatRequest, HandoffRequest, ServerConfig, ShowMeInput, StepOutcome, TourEndOutcome, TourMode, TourNextRequest, TourStep
 } from '@klavoz/protocol'
 
 /** Every string the Klavoz UI shows. English by default; `labelsTr` is the Turkish set. */
@@ -48,6 +48,24 @@ export interface Labels {
   modeTagged: string
   modeUntagged: string
   clear: string
+  /** Header button and form for writing to support. */
+  handoff: string
+  handoffPlaceholder: string
+  handoffSend: string
+  handoffSent: string
+  handoffFailed: string
+  back: string
+  /** The nudge shown when the user seems stuck. */
+  stuckTitle: string
+  stuckText: string
+  /** What's new card. */
+  announceTitle: string
+  dismiss: string
+  /** Do it for me. */
+  acting: string
+  pause: string
+  /** A step that is not done for the user (it deletes, pays or sends). */
+  yourTurn: string
 }
 
 export interface KlavozTheme {
@@ -90,9 +108,52 @@ export interface KlavozOptions {
   /** Extra selector the screen reader skips (Klavoz's own UI is always skipped). */
   ignore?: string
   labels?: Partial<Labels>
+  /**
+   * Lets the user write to a person when a tour does not get them there: a button in the tour bubble. The message goes to
+   * the server's handoff webhook (see the server's handoff option), or to onRequest when you handle it yourself.
+   */
+  handoff?: {
+    /** Who the user is (id, e-mail), for support. Sent to support only, never to the model. */
+    user?: Record<string, string>
+    onRequest?(request: HandoffRequest): void | Promise<void>
+  }
+  /**
+   * Offers help when the user seems stuck: clicks again and again on the same thing, the same error twice, or a form left
+   * half done. Off by default; true uses the defaults.
+   */
+  assist?: boolean | AssistOptions
+  /** Runs over every text before it leaves the browser, after Klavoz's own masking (e-mails, ids, long numbers, tokens). */
+  mask?: (text: string) => string
   /** A show_me tool event of the chat starts a tour with its goal; default true. */
   autoTourFromChat?: boolean
   fetch?: typeof fetch
+}
+
+export interface AssistOptions {
+  /** The same element clicked this many times within two seconds; default 4, 0 is off. */
+  rageClicks?: number
+  /** The same alert shown this many times within a minute; default 2, 0 is off. */
+  repeatedErrors?: number
+  /** A form typed in and then left this long without saving, in ms; default 0 (off). */
+  idleMs?: number
+  /** At most one offer per page in this time, in ms; default 10 minutes. */
+  cooldownMs?: number
+  /** Return false to show your own help instead of Klavoz's offer. */
+  onStuck?(info: StuckInfo): void | boolean
+}
+
+export interface StuckInfo {
+  reason: 'rage-click' | 'repeated-error' | 'idle-form'
+  route: string
+  /** The label of the clicked element, or the alert text. */
+  detail: string
+}
+
+export interface Announcement {
+  /** Shown once per id on a browser: use the version, such as 2.4.0. */
+  id: string
+  title?: string
+  items: { text: string; goal?: string; hint?: string }[]
 }
 
 export interface KlavozEvents {
@@ -106,6 +167,8 @@ export interface KlavozEvents {
   }
   'tour:end': { tourId: string; outcome: TourEndOutcome; goalReached: boolean; steps: number }
   'tour:error': { tourId: string; message: string }
+  'assist:stuck': StuckInfo
+  'handoff:sent': HandoffRequest
 }
 
 /** One step of playSteps. */
@@ -141,8 +204,18 @@ export interface ChatClient {
 }
 
 export interface Klavoz {
-  /** hint: how to reach the goal, when the caller knows it; it helps the model and is never a script. */
-  startTour(input: { goal: string; model?: string; hint?: string }): Promise<void>
+  /**
+   * hint: how to reach the goal, when the caller knows it; it helps the model and is never a script.
+   * act: do it for me. Klavoz clicks the steps itself; the user still types, and does every step that deletes, pays or
+   * sends (and every element marked data-tour-act="never"). The user can pause it.
+   */
+  startTour(input: { goal: string; model?: string; hint?: string; act?: boolean }): Promise<void>
+  /** Shows what's new once per id, with a Show me for each item that has a goal. */
+  announce(announcement: Announcement): void
+  /** What the next tour request would send from this screen, masked as it would be sent: to check what leaves the browser. */
+  preview(goal?: string): TourNextRequest
+  /** Writes to support (see options.handoff). */
+  requestHandoff(input: { note?: string; goal?: string }): Promise<void>
   /** Shows fixed steps in order (a recording), without a model or a server. */
   playSteps(options: PlayOptions): Promise<void>
   stopTour(): void

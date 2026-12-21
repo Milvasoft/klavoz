@@ -1,15 +1,16 @@
 /**
  * The tour loop: started with a goal, it asks the server for one step at a time from the screen as it is now, points
  * at that step's element and waits for the user to do it (a click, typing, a new page). Any other move makes it read
- * the screen again, so the tour follows the user instead of a script. It only shows; it never clicks.
+ * the screen again, so the tour follows the user instead of a script. It only shows, unless the user asked it to do the
+ * steps for them (act): then it clicks, but never types and never does a step that deletes, pays or sends.
  */
 import {
-  MAX_STEPS, type StepHistory, type TourEndOutcome, type TourFinishRequest, type TourMode, type TourNextRequest,
+  MAX_STEPS, type HandoffRequest, type Screen, type StepHistory, type TourEndOutcome, type TourFinishRequest, type TourMode, type TourNextRequest,
   type TourStep, type WaitFor
 } from '@klavoz/protocol'
 import type { Api } from './http.js'
 import { format } from './labels.js'
-import { readScreen, type ScreenRead } from './screen.js'
+import { readScreen, routeOf, type ScreenRead } from './screen.js'
 import { watchRoute } from './route.js'
 import { createLayer, h, icon, isOwnUi, type Layer } from './ui.js'
 import type { KlavozEvents, KlavozTheme, Labels, PlayOptions } from './types.js'
@@ -23,6 +24,26 @@ export const REDRAW = 1000
 export const FIND_TIMEOUT = 4000
 /** How many explanations in a row about an unchanged screen; the last one ends the tour. */
 export const MAX_TALK = 3
+/** How long a step done for the user stays on the screen before it is done, so it can be followed. */
+export const ACT_DELAY = 1100
+/** Steps never done for the user: they delete, pay or send something. */
+export const RISKY = /\b(delete|remove|erase|destroy|discard|pay|purchase|buy|checkout|order|send|publish|post|cancel|unsubscribe|transfer|refund|revoke|archive|deactivate|close account)\b|(?<!\p{L})(sil|kald[ıi]r|[öo]de|sat[ıi]n|g[öo]nder|yay[ıi]nla|iptal|aktar|iade|ar[şs]ivle)/iu
+
+/** Whether a step on this element may be done for the user. */
+export function mayAct(el: Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false
+  if (el.closest('[data-tour-act="never"]')) return false
+  if (el.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select, [contenteditable=""], [contenteditable="true"]')) return false
+  const text = [el.getAttribute('aria-label'), el.getAttribute('title'), el.textContent, el.getAttribute('data-tour')].filter(Boolean).join(' ')
+  return !RISKY.test(text.replace(/[-_]/g, ' '))
+}
+
+/** The screen with the app's own masking over every text. */
+export function maskScreen(screen: Screen, mask?: (text: string) => string): Screen {
+  if (!mask) return screen
+  const m = (t: string) => { try { return String(mask(t) ?? '') } catch { return t } }
+  return { ...screen, route: m(screen.route), title: m(screen.title), state: m(screen.state), unmet: screen.unmet.map(m), elements: screen.elements.map(e => ({ ...e, label: m(e.label) })) }
+}
 const BUBBLE_WIDTH = 320
 const PAD = 6
 
@@ -46,6 +67,8 @@ interface Current {
   /** What the app said happened during this tour. */
   reports: string[]
   controller: AbortController | null
+  /** Do it for me: steps are clicked for the user. */
+  act: boolean
 }
 
 export interface TourDeps {
@@ -59,10 +82,14 @@ export interface TourDeps {
   userData: () => Record<string, string[]> | undefined
   locale?: string
   version?: string
+  mask?: (text: string) => string
+  /** Writing to support, when it is set up. */
+  handoff?: { enabled(): boolean; send(request: HandoffRequest): Promise<void> }
   emit<E extends keyof KlavozEvents>(event: E, payload: KlavozEvents[E]): void
   /** Overrides for tests. */
   settleMs?: number
   findMs?: number
+  actMs?: number
 }
 
 export const newId = (): string =>
@@ -95,6 +122,9 @@ export class TourEngine {
   private stopRoute: (() => void) | null = null
   private frame = 0
   private rect: { top: number; left: number; width: number; height: number } | null = null
+  /** The support form over the bubble, and how sending it went. */
+  private help: { state: 'form' | 'sending' | 'sent' | 'failed'; note: string } | null = null
+  private actTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(private readonly deps: TourDeps) {}
 
@@ -102,9 +132,52 @@ export class TourEngine {
     return !!this.tour
   }
 
-  async start(goal: string, model?: string, hint?: string): Promise<void> {
+  async start(goal: string, model?: string, hint?: string, act = false): Promise<void> {
     const text = goal.trim()
-    if (text) await this.begin(text, { model, hint: hint?.trim() || undefined })
+    if (text) await this.begin(text, { model, hint: hint?.trim() || undefined, act })
+  }
+
+  /** The request the next step would send from the screen as it is now. */
+  request(goal: string): TourNextRequest {
+    const current = this.tour
+    const read = readScreen(this.deps.mode(), { ignore: this.deps.ignore, requirements: this.deps.requirements() })
+    return this.build(current ?? { id: 'preview', goal, steps: [], reports: [] } as unknown as Current, read)
+  }
+
+  private build(current: Current, read: ScreenRead): TourNextRequest {
+    const screen = maskScreen(read.screen, this.deps.mask)
+    if (current.reports.length) screen.state = [`done during this tour: ${current.reports.slice(-5).join(', ')}`, screen.state].filter(Boolean).join('; ')
+    return {
+      tourId: current.id,
+      goal: this.masked(current.goal),
+      mode: read.mode,
+      screen,
+      steps: current.steps,
+      userData: this.deps.userData(),
+      model: current.model,
+      screenMs: read.ms,
+      locale: this.deps.locale,
+      hint: current.hint,
+      version: this.deps.version
+    }
+  }
+
+  private masked(text: string): string {
+    return maskScreen({ route: '', title: text, state: '', unmet: [], elements: [] }, this.deps.mask).title
+  }
+
+  /** What support gets: the goal, the page and the steps so far. */
+  handoffRequest(note?: string, goal?: string): HandoffRequest {
+    const current = this.tour
+    return {
+      goal: goal ?? current?.goal ?? '',
+      route: routeOf(),
+      steps: current ? [...current.steps, ...(current.last ? [{ ...current.last, outcome: null }] : [])] : [],
+      outcome: 'open',
+      ...(note?.trim() ? { note: note.trim() } : {}),
+      ...(current ? { tourId: current.id } : {}),
+      ...(this.deps.version ? { version: this.deps.version } : {})
+    }
   }
 
   /** Shows the steps of a recording in order; the user still does each one. */
@@ -114,7 +187,8 @@ export class TourEngine {
 
   private async begin(text: string, with_: Partial<Current>): Promise<void> {
     if (this.tour) this.finish('restarted')
-    const current: Current = { id: newId(), goal: text, mode: 'tagged', steps: [], script: null, last: null, talk: null, shown: 0, goalReached: false, reports: [], controller: null, ...with_ }
+    const current: Current = { id: newId(), goal: text, mode: 'tagged', steps: [], script: null, last: null, talk: null, shown: 0, goalReached: false, reports: [], controller: null, act: false, ...with_ }
+    this.help = null
     this.tour = current
     this.mount()
     document.addEventListener('keydown', this.onKey, true)
@@ -131,7 +205,12 @@ export class TourEngine {
     const final: TourEndOutcome = current.goalReached && outcome === 'closed' ? 'goal' : outcome
     current.controller?.abort()
     if (!current.script) {
-      const request: TourFinishRequest = { tourId: current.id, mode: current.mode, outcome: final, goalReached: current.goalReached, steps: current.shown }
+      const request: TourFinishRequest = {
+        tourId: current.id, mode: current.mode, outcome: final, goalReached: current.goalReached, steps: current.shown,
+        goal: this.masked(current.goal),
+        route: this.masked(routeOf()),
+        ...(!current.goalReached && this.step?.text ? { lastStep: this.step.text } : {})
+      }
       this.deps.api.post('/tour/finish', request).catch(() => { /* stats only */ })
     }
     this.tour = null
@@ -220,20 +299,7 @@ export class TourEngine {
 
     const read = readScreen(this.deps.mode(), { ignore: this.deps.ignore, requirements: this.deps.requirements() })
     current.mode = read.mode
-    if (current.reports.length) read.screen.state = [`done during this tour: ${current.reports.slice(-5).join(', ')}`, read.screen.state].filter(Boolean).join('; ')
-    const request: TourNextRequest = {
-      tourId: current.id,
-      goal: current.goal,
-      mode: read.mode,
-      screen: read.screen,
-      steps: current.steps,
-      userData: this.deps.userData(),
-      model: current.model,
-      screenMs: read.ms,
-      locale: this.deps.locale,
-      hint: current.hint,
-      version: this.deps.version
-    }
+    const request = this.build(current, read)
     const controller = new AbortController()
     current.controller = controller
 
@@ -259,7 +325,10 @@ export class TourEngine {
         try { bringIntoView(el) } catch { /* old engines */ }
       }
       this.render()
-      if (this.status === 'step') this.arm(step.waitFor)
+      if (this.status === 'step') {
+        this.arm(step.waitFor)
+        this.actOn(current)
+      }
       this.deps.emit('tour:step', { tourId: current.id, step, number: current.shown, screenMs: read.ms, elements: read.screen.elements.length, mode: read.mode, previous: outcome })
     } catch (err) {
       if (this.tour !== current || controller.signal.aborted) return
@@ -368,7 +437,26 @@ export class TourEngine {
     }
   }
 
+  // Do it for me: the step is done after a moment, so the user sees where it went. Typing and risky steps stay theirs.
+  private actOn(current: Current): void {
+    clearTimeout(this.actTimer)
+    if (!current.act || this.help) return
+    const step = this.step
+    const el = this.el
+    if (!step) return
+    if (step.waitFor === 'none') {
+      this.actTimer = setTimeout(() => { if (this.tour === current && this.status === 'step' && current.act) void this.next('done') }, (this.deps.actMs ?? ACT_DELAY) * 2)
+      return
+    }
+    if (step.waitFor === 'input' || !mayAct(el)) return
+    this.actTimer = setTimeout(() => {
+      if (this.tour !== current || this.status !== 'step' || !current.act || this.el !== el || !el?.isConnected) return
+      ;(el as HTMLElement).click()
+    }, this.deps.actMs ?? ACT_DELAY)
+  }
+
   private clearStep(): void {
+    clearTimeout(this.actTimer)
     this.disarm?.()
     this.disarm = null
     if (this.frame) cancelAnimationFrame(this.frame)
@@ -459,10 +547,19 @@ export class TourEngine {
       h('button', { type: 'button', class: primary ? 'btn primary' : 'btn', onclick: onClick }, text)
 
     const title = s === 'loading' ? L.reading : format(L.step, { n: step?.number ?? 1 })
+    const canHelp = !!this.deps.handoff?.enabled() && !this.tour?.script
     const head = h('header', { class: 'head' },
       icon('tour', 16),
-      h('span', { class: 'title' }, title),
+      h('span', { class: 'title' }, this.help ? L.handoff : title),
+      canHelp && !this.help ? h('button', { type: 'button', class: 'icon', title: L.handoff, 'aria-label': L.handoff, onclick: () => this.openHelp() }, icon('help', 16)) : null,
       h('button', { type: 'button', class: 'icon', title: L.close, 'aria-label': L.close, onclick: () => this.finish('closed') }, icon('close', 16)))
+
+    if (this.help) {
+      bubble.replaceChildren(head, ...this.helpView())
+      bubble.setAttribute('data-status', `help-${this.help.state}`)
+      this.place()
+      return
+    }
 
     let body: Node
     if (s === 'loading') body = h('p', { class: 'text muted' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), L.thinking)
@@ -477,7 +574,14 @@ export class TourEngine {
     if (s === 'error') actions.push(button(L.retry, () => void this.next(null), true))
     if (s === 'done') actions.push(button(L.finish, () => this.finish('done'), true))
     if (s === 'reached') actions.push(button(L.finish, () => this.finish('goal'), true))
+    // Where a tour stops short, writing to a person is offered right there.
+    if (canHelp && (s === 'error' || s === 'timeout')) actions.unshift(button(L.handoff, () => this.openHelp()))
+    const acting = !!this.tour?.act && s === 'step'
+    if (acting) actions.unshift(button(L.pause, () => { if (this.tour) this.tour.act = false; clearTimeout(this.actTimer); this.render() }))
     const foot = actions.length ? h('footer', { class: 'foot' }, h('span', { class: 'spacer' }), ...actions) : null
+    const actNote = acting
+      ? h('p', { class: 'text muted small' }, step?.waitFor === 'input' || (step?.waitFor !== 'none' && !mayAct(this.el)) ? L.yourTurn : L.acting)
+      : null
 
     let metrics: Node | null = null
     if (this.deps.debug && step && s !== 'loading') {
@@ -487,11 +591,53 @@ export class TourEngine {
       metrics = h('p', { class: 'metrics', title: m?.model ?? '' }, line)
     }
 
-    bubble.replaceChildren(head, body, ...(foot ? [foot] : []), ...(metrics ? [metrics] : []))
+    bubble.replaceChildren(head, body, ...(actNote ? [actNote] : []), ...(foot ? [foot] : []), ...(metrics ? [metrics] : []))
     bubble.setAttribute('data-status', s)
     this.place()
     // Moves focus to the primary action when there is nothing to do on the page itself.
     if (s === 'done' || s === 'reached' || s === 'error' || s === 'timeout') (bubble.querySelector('.primary') as HTMLElement | null)?.focus?.({ preventScroll: true })
+  }
+
+  private openHelp(): void {
+    clearTimeout(this.actTimer)
+    this.help = { state: 'form', note: '' }
+    this.render()
+    ;(this.bubble?.querySelector('textarea') as HTMLTextAreaElement | null)?.focus?.()
+  }
+
+  private closeHelp(): void {
+    this.help = null
+    this.render()
+    if (this.tour && this.status === 'step') this.actOn(this.tour)
+  }
+
+  private helpView(): Node[] {
+    const L = this.deps.labels
+    const help = this.help!
+    if (help.state === 'sent') {
+      return [h('p', { class: 'text', role: 'status' }, L.handoffSent), h('footer', { class: 'foot' }, h('span', { class: 'spacer' }),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => this.finish('closed') }, L.finish))]
+    }
+    const area = h('textarea', { class: 'note', rows: '3', placeholder: L.handoffPlaceholder, 'aria-label': L.handoffPlaceholder, value: help.note,
+      oninput: (e: Event) => { help.note = (e.target as HTMLTextAreaElement).value } })
+    const send = async () => {
+      help.state = 'sending'
+      this.render()
+      try {
+        await this.deps.handoff!.send(this.handoffRequest(help.note))
+        if (this.help === help) help.state = 'sent'
+      } catch {
+        if (this.help === help) help.state = 'failed'
+      }
+      if (this.help === help) this.render()
+    }
+    return [
+      area,
+      ...(help.state === 'failed' ? [h('p', { class: 'text error', role: 'alert' }, L.handoffFailed)] : []),
+      h('footer', { class: 'foot' }, h('span', { class: 'spacer' }),
+        h('button', { type: 'button', class: 'btn', onclick: () => this.closeHelp() }, L.back),
+        h('button', { type: 'button', class: 'btn primary', disabled: help.state === 'sending', onclick: () => void send() }, L.handoffSend))
+    ]
   }
 
   // Places the spotlight on the element and the bubble next to it.
@@ -581,6 +727,13 @@ const TOUR_CSS = `
 .btn.primary { border-color: var(--klz-accent); background: var(--klz-accent); color: var(--klz-on-accent); }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn:focus-visible, .icon:focus-visible { outline: 2px solid var(--klz-accent); outline-offset: 2px; }
+.small { font-size: 12px; }
+.note {
+  width: 100%; min-height: 64px; resize: vertical; padding: 8px 10px; border: 1px solid var(--klz-border); border-radius: 8px;
+  background: transparent; color: var(--klz-text); font: 13px/1.4 var(--klz-font);
+}
+.note:focus { outline: 2px solid var(--klz-accent); outline-offset: 1px; }
+.btn[disabled] { opacity: .6; cursor: default; }
 .metrics { margin: 0; color: var(--klz-muted); font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .spinner {
   width: 14px; height: 14px; border: 2px solid var(--klz-border); border-top-color: var(--klz-accent);

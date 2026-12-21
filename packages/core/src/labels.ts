@@ -33,7 +33,20 @@ export const labelsEn: Labels = {
   modeAuto: 'Auto',
   modeTagged: 'Tagged',
   modeUntagged: 'Untagged',
-  clear: 'Clear chat'
+  clear: 'Clear chat',
+  handoff: 'Write to support',
+  handoffPlaceholder: 'What were you trying to do?',
+  handoffSend: 'Send',
+  handoffSent: 'Sent. Support will get back to you.',
+  handoffFailed: 'It could not be sent. Try again later.',
+  back: 'Back',
+  stuckTitle: 'Need a hand?',
+  stuckText: 'This seems to be taking a while. Tell me what you want to do and I will show you.',
+  announceTitle: "What's new",
+  dismiss: 'Dismiss',
+  acting: 'Doing it for you...',
+  pause: 'Pause',
+  yourTurn: 'This one is yours to do.'
 }
 
 export const labelsTr: Labels = {
@@ -69,7 +82,20 @@ export const labelsTr: Labels = {
   modeAuto: 'Otomatik',
   modeTagged: 'Etiketli',
   modeUntagged: 'Etiketsiz',
-  clear: 'Sohbeti temizle'
+  clear: 'Sohbeti temizle',
+  handoff: 'Destek ekibine yaz',
+  handoffPlaceholder: 'Ne yapmaya çalışıyordun?',
+  handoffSend: 'Gönder',
+  handoffSent: 'Gönderildi. Destek ekibi sana dönecek.',
+  handoffFailed: 'Gönderilemedi. Daha sonra tekrar dene.',
+  back: 'Geri',
+  stuckTitle: 'Yardım edeyim mi?',
+  stuckText: 'Bu biraz uzun sürdü gibi. Ne yapmak istediğini yaz, ekranında göstereyim.',
+  announceTitle: 'Yenilikler',
+  dismiss: 'Kapat',
+  acting: 'Senin yerine yapılıyor...',
+  pause: 'Duraklat',
+  yourTurn: 'Bu adımı sen yapmalısın.'
 }
 
 /** Fills {name} placeholders. */

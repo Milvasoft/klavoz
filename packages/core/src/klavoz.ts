@@ -1,4 +1,6 @@
-import type { ChatRequest, ServerConfig, TourMode } from '@klavoz/protocol'
+import type { ChatRequest, HandoffRequest, ServerConfig, TourMode } from '@klavoz/protocol'
+import { showAnnouncement } from './announce.js'
+import { startAssist } from './assist.js'
 import { Api, createChatClient } from './http.js'
 import { labelsEn } from './labels.js'
 import { mountLauncher } from './launcher.js'
@@ -20,6 +22,8 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
   const cleanups = new Set<() => void>()
   let config: Promise<ServerConfig> | null = null
   let destroyed = false
+  // Writing to support: the app handles it, or the server says it passes it on.
+  let handoffOn = !!options.handoff?.onRequest
 
   const emit = <E extends keyof KlavozEvents>(event: E, payload: KlavozEvents[E]) => {
     handlers.get(event)?.forEach(fn => {
@@ -38,17 +42,28 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
     userData: () => userData,
     locale: options.locale,
     version: options.appVersion,
+    mask: options.mask,
+    handoff: { enabled: () => handoffOn, send: request => sendHandoff(request) },
     emit
   })
 
-  const startTour = async (input: { goal: string; model?: string; hint?: string }) => {
+  async function sendHandoff(request: HandoffRequest): Promise<void> {
+    const full: HandoffRequest = { ...request, ...(options.handoff?.user ? { user: options.handoff.user } : {}) }
+    if (options.handoff?.onRequest) await options.handoff.onRequest(full)
+    else await api.post('/handoff', full)
+    emit('handoff:sent', full)
+  }
+
+  const startTour = async (input: { goal: string; model?: string; hint?: string; act?: boolean }) => {
     if (destroyed) return
-    await tours.start(input?.goal ?? '', input?.model, input?.hint)
+    if (!handoffOn) klavoz.getConfig().then(c => { handoffOn = handoffOn || !!c.features?.handoff }, () => undefined)
+    await tours.start(input?.goal ?? '', input?.model, input?.hint, input?.act === true)
   }
 
   // The chat request gets the page, user data and locale unless it names its own.
   const fill = (request: ChatRequest): ChatRequest => ({
     ...request,
+    ...(options.mask ? { messages: request.messages.map(m => m.role === 'user' ? { ...m, content: options.mask!(m.content) } : m) } : {}),
     page: request.page ?? { route: routeOf(), title: document.title.slice(0, 120) },
     userData: request.userData ?? userData,
     locale: request.locale ?? options.locale
@@ -66,6 +81,14 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
 
   const klavoz: Klavoz = {
     startTour,
+    announce(announcement) {
+      if (destroyed) return
+      track(showAnnouncement(announcement, { labels, theme: options.theme, startTour: (goal, hint) => void startTour({ goal, hint }) }))
+    },
+    preview: goal => tours.request(goal ?? ''),
+    async requestHandoff(input) {
+      await sendHandoff(tours.handoffRequest(input?.note, input?.goal))
+    },
     async playSteps(options) {
       if (!destroyed) await tours.play(options)
     },
@@ -125,6 +148,12 @@ export function createKlavoz(options: KlavozOptions): Klavoz {
       ;[...cleanups].forEach(fn => fn())
       handlers.clear()
     }
+  }
+  if (options.assist) {
+    track(startAssist(options.assist === true ? {} : options.assist, {
+      labels, theme: options.theme, tourActive: () => tours.active,
+      startTour: goal => void startTour({ goal }), emit: info => emit('assist:stuck', info)
+    }))
   }
   return klavoz
 }

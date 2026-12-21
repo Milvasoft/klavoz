@@ -216,3 +216,6 @@ table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--border); }
 th { color: var(--muted); font-weight: 600; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.goal-row { display: flex; flex-direction: column; gap: 2px; }
+.goal-text { font-weight: 600; }

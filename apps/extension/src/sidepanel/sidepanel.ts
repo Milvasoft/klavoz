@@ -1,4 +1,4 @@
-import type { ServerConfig, TourMode, TourStats } from '@klavoz/protocol'
+import type { GoalReport, ServerConfig, TourMode, TourStats } from '@klavoz/protocol'
 import './select.js'
 import type { KlzSelect } from './select.js'
 import { buildGoalHint, configSnippet, exportJson, hintFromSteps, suggestGoalId, tagsSnippet } from '../lib/goals.js'
@@ -734,6 +734,36 @@ $('stats-load').addEventListener('click', () => {
       box.replaceChildren(h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, ''), ...stats.map(s => h('th', { class: 'num' }, s.mode)))),
         h('tbody', {}, ...rows.map(([name, f]) => h('tr', {}, h('td', {}, name), ...stats.map(s => h('td', { class: 'num' }, f(s))))))))
+    } catch (err) {
+      box.replaceChildren(h('div', { class: 'result err' }, errorText(err)))
+    }
+  })()
+})
+
+$('goals-load').addEventListener('click', () => {
+  void (async () => {
+    const box = $('goals-report')
+    const adminKey = (await loadAdminKey()) || $<HTMLInputElement>('admin-key').value.trim()
+    if (!adminKey) {
+      box.replaceChildren(h('div', { class: 'result err' }, 'Set the admin key in the Connect tab.'))
+      return
+    }
+    box.replaceChildren(h('p', { class: 'hint' }, 'Loading...'))
+    try {
+      const res = await fetch(`${normalizeServer(state.settings.server)}/v1/tour/goals?missed=1&limit=50`, { headers: headers(adminKey) })
+      if (res.status === 404) throw new Error('This server has no question report yet: update @klavoz/server to 0.4 or later.')
+      if (!res.ok) throw new Error(`GET /v1/tour/goals: ${res.status} ${res.statusText}`)
+      const goals = (await res.json()) as GoalReport[]
+      if (!goals.length) {
+        box.replaceChildren(h('p', { class: 'hint' }, 'Every question asked so far was answered.'))
+        return
+      }
+      box.replaceChildren(h('ul', { class: 'list' }, ...goals.map(g => h('li', { class: 'goal-row' },
+        h('div', { class: 'goal-text' }, g.goal),
+        h('div', { class: 'hint' }, `${g.asked - g.reached} of ${g.asked} did not get there` +
+          (g.stoppedOn[0] ? ` · stopped on ${g.stoppedOn[0].route}` : '') +
+          (Object.keys(g.endings).length ? ` · ${Object.entries(g.endings).map(([k, v]) => `${k} ${v}`).join(', ')}` : '')),
+        g.lastStep ? h('div', { class: 'hint' }, `Last step: ${g.lastStep}`) : null))))
     } catch (err) {
       box.replaceChildren(h('div', { class: 'result err' }, errorText(err)))
     }
