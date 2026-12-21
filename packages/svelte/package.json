@@ -1,0 +1,25 @@
+{
+  "name": "@klavoz/svelte",
+  "version": "0.1.0",
+  "description": "Svelte bindings for Klavoz: a context helper with stores, a chat component with model settings, and a Show me button.",
+  "license": "Apache-2.0",
+  "author": "Milvasoft",
+  "homepage": "https://github.com/Milvasoft/klavoz#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/Milvasoft/klavoz.git", "directory": "packages/svelte" },
+  "bugs": "https://github.com/Milvasoft/klavoz/issues",
+  "keywords": ["svelte", "product-tour", "onboarding", "ai", "chat"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "svelte": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "svelte": "./dist/index.js", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "svelte-package -i src -o dist",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "dependencies": { "klavoz": "workspace:*", "@klavoz/protocol": "workspace:*" },
+  "peerDependencies": { "svelte": "^5.16.0" },
+  "devDependencies": { "svelte": "^5.16.0", "@sveltejs/package": "^2.5.0", "@sveltejs/vite-plugin-svelte": "^6.2.0", "svelte-check": "^4.0.0", "happy-dom": "^18.0.0" }
+}
