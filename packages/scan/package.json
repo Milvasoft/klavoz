@@ -1,0 +1,26 @@
+{
+  "name": "@klavoz/scan",
+  "version": "0.1.0",
+  "description": "Crawls a running web app with a local Chrome or Edge and writes a first draft of its klavoz.map.json: pages, navigation, tabs, menus and actions, with suggested data-tour names for untagged controls.",
+  "license": "Apache-2.0",
+  "author": "Milvasoft",
+  "homepage": "https://github.com/Milvasoft/klavoz#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/Milvasoft/klavoz.git", "directory": "packages/scan" },
+  "bugs": "https://github.com/Milvasoft/klavoz/issues",
+  "keywords": ["product-tour", "klavoz", "crawler", "devtools-protocol", "sitemap"],
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "engines": { "node": ">=22.4" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "klavoz-scan": "./dist/cli.js" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts src/cli.ts --format esm --dts --clean --platform node",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": { "@klavoz/protocol": "workspace:*" },
+  "devDependencies": { "@types/node": "^22.0.0" }
+}

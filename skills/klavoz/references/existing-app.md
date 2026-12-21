@@ -19,6 +19,16 @@ Look for `klavoz` or `@klavoz/*` in the dependencies, or a script tag with `klav
 Write two or three sentences about the app as `app.description` in `klavoz.config.json`: what it is for, its main parts,
 its special words.
 
+## No map yet? Scan the app
+
+For an app with no tags and no map, start from a draft: run the app locally with test data and
+`npx @klavoz/scan --url http://localhost:5173` (add `--login-script ./login.mjs` when it needs a sign-in). It opens the
+pages, tabs and menus in a headless Chrome or Edge, never clicks what looks destructive, and writes `klavoz.map.json` with
+routes and `open` chains filled in and a suggested name, marked `"suggested": true`, for every control without a
+`data-tour`. Treat it as the list to work through in step 2: add each suggested tag to the code (or rename it first),
+write every `does` that says TODO, drop `suggested`, and add what the scan cannot see (pages behind roles, dialogs opened
+by plain buttons, `needs`). Then run the check.
+
 ## 2. Tag and map, from the outside in
 
 Start from the router and the layout, not from a search for buttons.
