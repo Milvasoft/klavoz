@@ -107,6 +107,8 @@ klavoz.goalReached()
 - `data-tour-state="contact-saved"` on the confirmation, so success can be read. Name it thing-result, in English, and set
   it from the action that ran, not from the text of the message.
 - Errors and notices in `role="alert"` or `role="status"`, so the tour can say why a step did not work.
+- In "do it for me" mode Klavoz clicks safe steps itself. It already skips fields and buttons whose text deletes, pays, sends
+  or publishes; put `data-tour-act="never"` on any other control (or area) that must always be the user's own click.
 - Say in the requirement what to do: "Pick the contact this deal belongs to", not "contactId invalid".
 
 ## Markup it can read
