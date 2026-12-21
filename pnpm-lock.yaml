@@ -49,6 +49,12 @@ importers:
         specifier: ^7.0.0
         version: 7.3.8(@types/node@22.20.8)(terser@5.51.4)
 
+  apps/eval:
+    dependencies:
+      '@klavoz/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+
   apps/extension:
     dependencies:
       '@klavoz/protocol':

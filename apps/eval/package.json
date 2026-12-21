@@ -1,0 +1,12 @@
+{
+  "name": "@klavoz/eval",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs real Klavoz tours on the demo app in headless Chrome and reports how many reached their goal.",
+  "scripts": {
+    "eval": "node src/run.mjs",
+    "test": "node --test test/report.test.mjs"
+  },
+  "dependencies": { "@klavoz/server": "workspace:*" }
+}

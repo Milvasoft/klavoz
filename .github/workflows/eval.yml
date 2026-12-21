@@ -1,0 +1,66 @@
+name: Tour eval
+
+# Real tours on the demo app with a real model. Runs only when the repository has the ANTHROPIC_API_KEY secret.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model id (provider/model)
+        default: anthropic/claude-haiku-5-5
+      min_success:
+        description: Fail below this share of reached goals (0 to 1)
+        default: '0.8'
+  schedule:
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      MODEL: ${{ inputs.model || 'anthropic/claude-haiku-5-5' }}
+      MIN_SUCCESS: ${{ inputs.min_success || '0.8' }}
+    steps:
+      - name: Look for the key
+        id: key
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No ANTHROPIC_API_KEY secret; the eval is skipped."; fi
+
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v4
+
+      - if: steps.key.outputs.present == 'true'
+        uses: pnpm/action-setup@v4
+
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - if: steps.key.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - if: steps.key.outputs.present == 'true'
+        run: pnpm build
+
+      - name: Run the eval
+        if: steps.key.outputs.present == 'true'
+        run: pnpm --filter @klavoz/eval run eval --model "$MODEL" --min-success "$MIN_SUCCESS"
+
+      - name: Upload the report
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: apps/eval/reports/latest
+          if-no-files-found: ignore
