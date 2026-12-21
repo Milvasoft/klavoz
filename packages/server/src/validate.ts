@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatRequest, ScreenElement, StepHistory, StepOutcome, TourEndOutcome, TourFinishRequest, TourNextRequest } from '@klavoz/protocol'
+import type { ChatMessage, ChatRequest, HandoffRequest, ScreenElement, StepHistory, StepOutcome, TourEndOutcome, TourFinishRequest, TourNextRequest } from '@klavoz/protocol'
 
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) {
@@ -117,7 +117,32 @@ export function tourFinishRequest(body: unknown): TourFinishRequest {
     mode: mode(body.mode),
     outcome,
     goalReached: body.goalReached === true,
-    steps: typeof body.steps === 'number' && Number.isFinite(body.steps) ? Math.max(0, Math.floor(body.steps)) : 0
+    steps: typeof body.steps === 'number' && Number.isFinite(body.steps) ? Math.max(0, Math.floor(body.steps)) : 0,
+    ...(typeof body.goal === 'string' && body.goal.trim() ? { goal: str(body.goal, 300) } : {}),
+    ...(typeof body.route === 'string' ? { route: str(body.route, 300) } : {}),
+    ...(typeof body.lastStep === 'string' && body.lastStep.trim() ? { lastStep: str(body.lastStep, 400) } : {})
+  }
+}
+
+export function handoffRequest(body: unknown): HandoffRequest {
+  if (!isObject(body)) throw new HttpError(400, 'The body must be a JSON object.')
+  const goal = str(body.goal, 300).trim()
+  const note = str(body.note, 2000).trim()
+  if (!goal && !note) throw new HttpError(400, 'goal or note is required.')
+  const outcome = body.outcome === 'open' ? 'open' : END_OUTCOMES.includes(body.outcome as TourEndOutcome) ? body.outcome as TourEndOutcome : 'open'
+  const steps: StepHistory[] = (Array.isArray(body.steps) ? body.steps : []).filter(isObject).slice(-40).map(s => ({
+    target: typeof s.target === 'string' ? s.target.slice(0, 120) : null,
+    text: str(s.text, 400),
+    outcome: OUTCOMES.includes(s.outcome as StepOutcome) ? s.outcome as StepOutcome : null
+  }))
+  const user: Record<string, string> = {}
+  if (isObject(body.user)) for (const [k, v] of Object.entries(body.user).slice(0, 10)) if (typeof v === 'string' || typeof v === 'number') user[k.slice(0, 40)] = String(v).slice(0, 200)
+  return {
+    goal, route: str(body.route, 300), steps, outcome,
+    ...(note ? { note } : {}),
+    ...(Object.keys(user).length ? { user } : {}),
+    ...(typeof body.tourId === 'string' ? { tourId: body.tourId.slice(0, 100) } : {}),
+    ...(typeof body.version === 'string' ? { version: body.version.slice(0, 100) } : {})
   }
 }
 

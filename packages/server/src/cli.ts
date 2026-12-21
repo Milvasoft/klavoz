@@ -33,6 +33,9 @@ interface ConfigFile {
   limits?: LimitOptions | false
   replay?: ReplayOptions | false
   trustProxy?: boolean | number
+  goalLog?: boolean
+  /** Where "write to support" messages are POSTed. */
+  handoffWebhook?: string
 }
 
 const HELP = `klavoz-server: the Klavoz tour and chat server
@@ -55,7 +58,8 @@ Environment: KLAVOZ_COMPATIBLE_URL,
 KLAVOZ_COMPATIBLE_NAME (default ollama), KLAVOZ_COMPATIBLE_KEY, KLAVOZ_PUBLIC_KEYS, KLAVOZ_ADMIN_KEYS (comma separated),
 KLAVOZ_MOCK=1, KLAVOZ_PORT, KLAVOZ_HOST, KLAVOZ_STATS_FILE, KLAVOZ_REPLAY=0 (off),
 KLAVOZ_STORE_FILE, or KLAVOZ_REDIS_URL with KLAVOZ_REDIS_PREFIX (default klavoz:),
-KLAVOZ_LIMIT_PER_MINUTE, KLAVOZ_LIMIT_PER_DAY, KLAVOZ_LIMIT_PER_KEY_PER_DAY (0 is off), KLAVOZ_TRUST_PROXY (number of proxies).`
+KLAVOZ_LIMIT_PER_MINUTE, KLAVOZ_LIMIT_PER_DAY, KLAVOZ_LIMIT_PER_KEY_PER_DAY (0 is off), KLAVOZ_TRUST_PROXY (number of proxies),
+KLAVOZ_GOAL_LOG=0 (no report of asked questions), KLAVOZ_HANDOFF_WEBHOOK (where "write to support" messages go).`
 
 function arg(name: string): string | undefined {
   const argv = process.argv.slice(2)
@@ -170,7 +174,9 @@ async function main() {
     keys,
     allowedOrigins: config.allowedOrigins ?? '*',
     basePath: config.basePath,
-    statsFile: env('KLAVOZ_STATS_FILE') ?? config.statsFile
+    statsFile: env('KLAVOZ_STATS_FILE') ?? config.statsFile,
+    goalLog: ['0', 'false'].includes(env('KLAVOZ_GOAL_LOG') ?? '') ? false : config.goalLog,
+    ...(env('KLAVOZ_HANDOFF_WEBHOOK') ?? config.handoffWebhook ? { handoff: { webhook: (env('KLAVOZ_HANDOFF_WEBHOOK') ?? config.handoffWebhook)! } } : {})
   }
   const server = createKlavozServer(options)
 

@@ -88,6 +88,44 @@ export interface TourFinishRequest {
   outcome: TourEndOutcome
   goalReached: boolean
   steps: number
+  /** The goal, for the report of questions that were asked and not answered. Masked like the screen. */
+  goal?: string
+  /** The page the tour ended on. */
+  route?: string
+  /** The text of the last step shown, where a tour that did not get there stopped. */
+  lastStep?: string
+}
+
+/** One question users asked, with how the tours for it ended (GET /v1/tour/goals, admin key). */
+export interface GoalReport {
+  goal: string
+  asked: number
+  reached: number
+  /** asked minus reached, over asked. */
+  missRate: number
+  /** How the tours ended, such as { closed: 3, limit: 1 }. */
+  endings: Record<string, number>
+  /** Pages where tours that did not get there ended, most first. */
+  stoppedOn: { route: string; times: number }[]
+  /** The last step shown in a tour that did not get there. */
+  lastStep?: string
+  lastAsked: string
+}
+
+/** A user asks for a person: sent on to the app's support (POST /v1/handoff). */
+export interface HandoffRequest {
+  goal: string
+  route: string
+  /** The steps shown, with what the user did. */
+  steps: StepHistory[]
+  /** How the tour ended, or 'open' while it is still on the screen. */
+  outcome: TourEndOutcome | 'open'
+  /** What the user wrote to support. */
+  note?: string
+  /** Who the user is, as the app passed it in options.handoff.user. Never sent to the model. */
+  user?: Record<string, string>
+  tourId?: string
+  version?: string
 }
 
 export interface TourStats {
@@ -125,7 +163,7 @@ export interface ServerConfig {
   defaultModel: string
   /** The model tour steps use unless the request names one (a fast, cheap model). */
   tourModel: string
-  features: { chat: boolean; tour: boolean }
+  features: { chat: boolean; tour: boolean; handoff?: boolean }
   app?: { name: string }
 }
 

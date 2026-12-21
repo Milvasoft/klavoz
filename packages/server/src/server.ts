@@ -1,5 +1,5 @@
 import { chatInstructions, cut, parseStep, showMeTool, tourInput, tourInstructions } from '@klavoz/protocol'
-import type { AppKnowledge, ChatEvent, ChatMessage, ModelOption, ParsedStep, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
+import type { AppKnowledge, ChatEvent, ChatMessage, HandoffRequest, GoalReport, ModelOption, ParsedStep, ServerConfig, TourStats, TourStep } from '@klavoz/protocol'
 import { forwardedIp } from './limits.js'
 import type { LimitOptions } from './limits.js'
 import { buildModels, buildProviders, costOf, resolveModel } from './models.js'
@@ -8,7 +8,7 @@ import type { Completion, KlavozProvider } from './providers/types.js'
 import type { ReplayOptions } from './replay.js'
 import { createStore } from './store.js'
 import type { StoreOptions } from './store.js'
-import { HttpError, chatRequest, mergeUserData, readJson, tourFinishRequest, tourNextRequest, userData as cleanUserData } from './validate.js'
+import { HttpError, chatRequest, handoffRequest, mergeUserData, readJson, tourFinishRequest, tourNextRequest, userData as cleanUserData } from './validate.js'
 
 export interface KlavozLogger {
   info(msg: string): void
@@ -50,10 +50,29 @@ export interface KlavozServerOptions {
   store?: StoreOptions
   /** Server-side names from the user's own data, merged with the browser's. */
   userData?: (request: Request) => Promise<Record<string, string[]> | undefined>
+  /**
+   * Keeps the questions users asked and how their tours ended, masked, for GET /v1/tour/goals (admin key): what users
+   * look for and do not find. On by default; false turns it off.
+   */
+  goalLog?: boolean
+  /**
+   * A user who did not get there can write to a person. With a webhook (Slack, a help desk, your API) or a send
+   * function, POST /v1/handoff passes the goal, the page, the steps shown and the user's note on, and the tour bubble
+   * offers it.
+   */
+  handoff?: HandoffOptions
   /** Default: console. */
   logger?: KlavozLogger
   /** Prefix of every route, such as /klavoz. Default ''. */
   basePath?: string
+}
+
+export interface HandoffOptions {
+  /** POSTed as JSON: the request, a readable `text` (Slack shows it) and the app's name. */
+  webhook?: string
+  headers?: Record<string, string>
+  /** Instead of, or next to, the webhook. */
+  send?(handoff: HandoffRequest, request: Request): Promise<void> | void
 }
 
 export interface RequestInfo {
@@ -66,6 +85,8 @@ export interface KlavozServer {
   fetch(request: Request, info?: RequestInfo): Promise<Response>
   /** With Redis: what this server knows; GET /v1/tour/stats asks for the numbers of all of them. */
   stats(): TourStats[]
+  /** The questions asked, those that most often did not get there first (as GET /v1/tour/goals). */
+  goals(options?: { limit?: number; missedOnly?: boolean }): Promise<GoalReport[]>
   config(): ServerConfig
   /** Writes what is only in memory to the file or to Redis now (call before exit). */
   flush(): Promise<void>
@@ -141,7 +162,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     models,
     defaultModel,
     tourModel,
-    features: { chat: true, tour: true },
+    features: { chat: true, tour: true, ...(options.handoff?.webhook || options.handoff?.send ? { handoff: true } : {}) },
     ...(knowledge?.app?.name ? { app: { name: knowledge.app.name } } : {})
   }
 
@@ -323,8 +344,41 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
     const body = tourFinishRequest(await readJson(request))
     await store.ready
     stats.finish(body.tourId, body.mode, body.goalReached)
+    if (store.goals) await store.attempt(() => store.goals!.finish(body), undefined)
     if (replay) await store.attempt(() => replay.finish(body), undefined)
     logger.info(`Tour ${body.tourId} (${body.mode}) ended: ${body.outcome}, goal reached ${body.goalReached}, ${body.steps} steps`)
+    return json(200, { ok: true })
+  }
+
+  async function handoff(request: Request): Promise<Response> {
+    const h = options.handoff
+    if (!h?.webhook && !h?.send) return json(404, { error: 'Handoff is not set up on this server.' })
+    const body = handoffRequest(await readJson(request))
+    const text = [
+      `Klavoz: a user asks for help${knowledge?.app?.name ? ` in ${knowledge.app.name}` : ''}.`,
+      body.goal && `Goal: ${body.goal}`,
+      body.note && `Note: ${body.note}`,
+      body.route && `Page: ${body.route}`,
+      body.user && `User: ${Object.entries(body.user).map(([k, v]) => `${k} ${v}`).join(', ')}`,
+      body.steps.length && `Steps shown:\n${body.steps.map((s, i) => `${i + 1}. ${s.text}${s.outcome ? ` (${s.outcome})` : ''}`).join('\n')}`,
+      `Tour: ${body.outcome}`
+    ].filter(Boolean).join('\n')
+    try {
+      if (h.webhook) {
+        const r = await fetch(h.webhook, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...h.headers },
+          body: JSON.stringify({ ...body, text, app: knowledge?.app?.name ?? null, receivedAt: new Date().toISOString() }),
+          signal: AbortSignal.timeout(15_000)
+        })
+        if (!r.ok) throw new Error(`the webhook answered ${r.status}`)
+      }
+      await h.send?.(body, request)
+    } catch (e) {
+      logger.warn(`Klavoz: handoff failed: ${message(e)}`)
+      return json(502, { error: 'The message could not be passed on. Try again later.' })
+    }
+    logger.info(`Handoff passed on: ${cut(body.goal || body.note || '', 80)}`)
     return json(200, { ok: true })
   }
 
@@ -449,6 +503,8 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
       '/v1/tour/next': { method: 'POST', need: 'public' },
       '/v1/tour/finish': { method: 'POST', need: 'public' },
       '/v1/tour/stats': { method: 'GET', need: 'admin' },
+      '/v1/tour/goals': { method: 'GET', need: 'admin' },
+      '/v1/handoff': { method: 'POST', need: 'public' },
       '/v1/chat': { method: 'POST', need: 'public' }
     }
     const route = routes[path]
@@ -470,7 +526,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
       if (route.need === 'admin' && level !== 'admin') return withCors(json(403, { error: 'An admin key is required.' }))
     }
 
-    if (path === '/v1/tour/next' || path === '/v1/chat') {
+    if (path === '/v1/tour/next' || path === '/v1/chat' || path === '/v1/handoff') {
       const stopped = await limited(request, url, info)
       if (stopped) return withCors(stopped)
     }
@@ -480,6 +536,12 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
         case '/health': return withCors(json(200, { ok: true }))
         case '/v1/config': return withCors(json(200, serverConfig))
         case '/v1/tour/stats': await store.ready; await stats.refresh(); return withCors(json(200, stats.snapshot()))
+        case '/v1/tour/goals': {
+          await store.ready
+          const limit = Number(url.searchParams.get('limit') ?? '') || undefined
+          return withCors(json(200, store.goals ? await store.goals.report({ limit, missedOnly: url.searchParams.get('missed') === '1' }) : []))
+        }
+        case '/v1/handoff': return withCors(await handoff(request))
         case '/v1/tour/next': return withCors(await tourNext(request))
         case '/v1/tour/finish': return withCors(await tourFinish(request))
         case '/v1/chat': return withCors(await chat(request, cors))
@@ -495,6 +557,7 @@ export function createKlavozServer(options: KlavozServerOptions = {}): KlavozSer
   return {
     fetch: handle,
     stats: () => stats.snapshot(),
+    goals: async o => { await store.ready; return store.goals ? store.goals.report(o) : [] },
     config: () => serverConfig,
     flush: () => store.flush()
   }

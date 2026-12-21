@@ -7,6 +7,7 @@ import { MemoryReplay, RedisReplay } from './replay-data.js'
 import { ReplayStore, maxAgeMs } from './replay.js'
 import type { ReplayOptions } from './replay.js'
 import { StatsStore } from './stats.js'
+import { GoalLog } from './goals.js'
 
 /**
  * Where the server keeps the steps it learned to repeat, its request limits and its stats:
@@ -21,6 +22,8 @@ export interface Store {
   limiter: { take(key: string, ip: string | null): LimitHit | null | Promise<LimitHit | null> } | null
   replay: ReplayStore | null
   stats: StatsStore
+  /** The questions asked and how their tours ended; null when turned off. */
+  goals: GoalLog | null
   /** Runs something that needs the store. Without the store the server goes on, so a failure gives the fallback. */
   attempt<T>(run: () => Promise<T>, fallback: T): Promise<T>
   flush(): Promise<void>
@@ -31,7 +34,7 @@ const FORMAT = '1:'
 
 export function createStore(
   options: StoreOptions | undefined,
-  more: { statsFile?: string; limits?: LimitOptions | false; replay?: ReplayOptions | false },
+  more: { statsFile?: string; limits?: LimitOptions | false; replay?: ReplayOptions | false; goalLog?: boolean },
   warn: (msg: string) => void
 ): Store {
   const { file: path, redis: target, prefix = 'klavoz:' } = (typeof options === 'object' && options ? options : {}) as { file?: string; redis?: string | RedisCommand; prefix?: string }
@@ -51,7 +54,9 @@ export function createStore(
     const redis = typeof target === 'string' ? redisClient(target) : target
     const keys = prefix + FORMAT
     const stats = new StatsStore(statsFile ? { file: statsFile } : { redis, prefix: keys, warn: failed })
+    const goals = more.goalLog === false ? null : new GoalLog(statsFile ? { file: statsFile } : { redis, prefix: keys, warn: failed })
     return {
+      goals,
       ready: Promise.all([statsFile?.ready, redis(['PING']).catch(failed)]).then(() => undefined),
       limiter: more.limits === false ? null : new RedisRateLimiter(more.limits, redis, keys, failed),
       replay: replay(new RedisReplay(redis, keys, maxAgeMs(replayOptions ?? {}))),
@@ -68,6 +73,7 @@ export function createStore(
 
   const file = path ? new JsonFile(path, warn) : undefined
   const stats = new StatsStore({ file: statsFile ?? file })
+  const goals = more.goalLog === false ? null : new GoalLog({ file: statsFile ?? file })
   const limiter = more.limits === false ? null : new RateLimiter(more.limits)
   if (limiter && file) limiter.keepIn(file)
   const memory = replay(new MemoryReplay(file))
@@ -75,6 +81,7 @@ export function createStore(
     ready: Promise.all([file?.ready, statsFile?.ready]).then(() => undefined),
     limiter,
     replay: memory,
+    goals,
     stats,
     attempt: run => run(),
     flush: async () => {
