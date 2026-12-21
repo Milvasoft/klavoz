@@ -32,11 +32,14 @@ Routes: `GET /v1/config`, `POST /v1/tour/next`, `POST /v1/tour/finish`, `GET /v1
 | `limits`, `trustProxy` | Request limits and the number of reverse proxies in front; see [Limits](#limits). |
 | `replay` | Shows steps that already led others there again, without the model: `{ minTours, maxAgeDays }`, or `false`; see [Cost](#cost). |
 | `store` | Where learned steps, limits and stats are kept: `"memory"`, a file or Redis; see [Store](#store). |
+| `goalLog` | Keeps each question with how its tours ended, for [Questions nobody answered](#questions-nobody-answered); `false` turns it off. |
+| `handoffWebhook` | Where "Write to support" goes; see [Handoff](#handoff-to-support). |
 | `basePath`, `statsFile` | Route prefix; JSON file for the tour stats alone, whatever the `store`. |
 
 Environment: the keys [below](#models-and-providers), `KLAVOZ_MODELS`, `KLAVOZ_TOUR_MODEL`, `KLAVOZ_PUBLIC_KEYS`, `KLAVOZ_ADMIN_KEYS`
 (comma separated), `KLAVOZ_MOCK=1`, `KLAVOZ_PORT` (default 8787), `KLAVOZ_HOST`, `KLAVOZ_STATS_FILE`,
-`KLAVOZ_REPLAY=0`, `KLAVOZ_STORE_FILE`, `KLAVOZ_REDIS_URL`, `KLAVOZ_REDIS_PREFIX`, `KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`.
+`KLAVOZ_REPLAY=0`, `KLAVOZ_STORE_FILE`, `KLAVOZ_REDIS_URL`, `KLAVOZ_REDIS_PREFIX`, `KLAVOZ_LIMIT_PER_MINUTE`, `KLAVOZ_LIMIT_PER_DAY`, `KLAVOZ_LIMIT_PER_KEY_PER_DAY`, `KLAVOZ_TRUST_PROXY`,
+`KLAVOZ_GOAL_LOG=0`, `KLAVOZ_HANDOFF_WEBHOOK`.
 
 ## Models and providers
 
@@ -121,7 +124,8 @@ In code the keys go in `providers` by the same names (`{ gemini: { apiKey }, azu
 ## Keys
 
 A public key (`Authorization: Bearer pk_...`, or `?key=pk_...` for `navigator.sendBeacon`) allows config, tour and
-chat calls; it is fine in a browser, so limit it with `allowedOrigins`. An admin key also reads `/v1/tour/stats`.
+chat calls; it is fine in a browser, so limit it with `allowedOrigins`. An admin key also reads `/v1/tour/stats` and
+`/v1/tour/goals`.
 Keep admin keys on the server.
 
 ## Limits
@@ -198,6 +202,33 @@ createKlavozServer({ store: { redis: ([name, ...args]) => ioredis.call(name, ...
 
 Both hold the text of learned steps and the questions (masked as everywhere), and Redis also, for up to 6 hours, the words on the screens of
 a tour that is going on. Protect them like a log of your app.
+
+## Questions nobody answered
+
+`GET /v1/tour/goals` (admin key) lists the questions users asked, most missed first: how often each was asked and reached, how
+its tours ended, the pages where users stopped and the last step they saw. `?missed=1` leaves out the ones that always got
+there, `?limit=` caps the list. The questions are masked like everything else; the screens are not kept. It is where your app
+confuses people, and the Chrome extension shows it in its Watch tab. `goalLog: false` turns it off.
+
+## Handoff to support
+
+When a tour stops short, the bubble offers "Write to support". The SDK sends `POST /v1/handoff` (public key) with the goal, the
+page, the steps shown, how the tour ended, the user's note and the `user` the app gave. Pass it on with a webhook:
+
+```ts
+createKlavozServer({ handoff: { webhook: 'https://hooks.slack.com/services/...', headers: { /* ... */ } } })
+// or your own code:
+createKlavozServer({ handoff: { send: async (h, request) => { await helpdesk.createTicket(h) } } })
+```
+
+The webhook gets the request as JSON, plus `text` (readable, which Slack shows as it is), `app` and `receivedAt`. Without
+`handoff`, the route answers 404 and the SDK hides the button, unless the app handles it itself with `handoff.onRequest`.
+
+## Usage hook
+
+`onUsage(usage, request)` is called after every tour step (also steps shown again without the model) and chat answer, with the
+model, tokens, cost and whether it was replayed or failed. Use it to bill or to count per customer; an error in it is logged and
+the request goes on. [Klavoz Cloud](https://github.com/Milvasoft/klavoz/tree/master/apps/cloud) meters with it.
 
 ## Docker
 
