@@ -44,7 +44,7 @@ Klavoz 用语言模型实时编写应用内的产品导览。当用户问“这�
 - **知道何时该交给人工：** 导览中断时会提供“联系支持”，并附上目标和步骤，发送到你的帮助台或 webhook。开启 `assist` 后，当用户反复点击同一处或反复看到同一个错误时，它会主动提供帮助。
 - **告诉你界面哪里让人困惑：** 列出导览未能完成的问题，以及用户停下的页面。另外还有一张“新功能”卡片，每一项都能启动一次导览。
 - **能找到屏幕上没有的东西：** 代码旁边的一张小地图会告诉它其他页面、标签页和菜单里有什么（Web）。
-- **适合 AI 编写的代码：** 一个[智能体技能](skills/klavoz)会在你的编程智能体工作时为新界面打标签，并让地图保持最新；[`klavoz-scan`](packages/scan) 可以为已有应用生成第一张地图。
+- **适合 AI 编写的代码：** 一个[智能体技能](skills/klavoz)会在你的编程智能体工作时为新界面打标签，并让地图保持最新；[`klavoz-scan`](packages/scan) 可以为已有应用生成第一张地图，并把标签写入代码。
 - **适配任何聊天：** 带模型设置的现成聊天组件（Web）、供你自己的 LLM 使用的 `show_me` 工具，或者在你的聊天旁边放一个“演示给我看”按钮。
 - **支持任何模型：** Anthropic、OpenAI、Gemini、Azure OpenAI、Amazon Bedrock、Mistral、Groq、DeepSeek、xAI、OpenRouter 以及
   [更多提供商](packages/server#models-and-providers)，只需一个密钥；也支持其他任何兼容 OpenAI 的服务器、本地模型（Ollama、LM Studio、vLLM），
@@ -68,7 +68,7 @@ Klavoz 用语言模型实时编写应用内的产品导览。当用户问“这�
 | [`@klavoz/react-native`](packages/react-native) | 测试版，Android：面向 React Native 应用的导览引擎、高亮、气泡和提问按钮。 |
 | [`@klavoz/server`](packages/server) | 导览与聊天接口、模型提供商、统计、CLI 和 Docker。 |
 | [`@klavoz/protocol`](packages/protocol) | 共享协议：类型、步骤提示词与解析器、`show_me` 工具定义。 |
-| [`@klavoz/scan`](packages/scan) | `klavoz-scan`：在无头 Chrome 中打开你的应用，不点击任何有风险的东西，生成第一份 `klavoz.map.json`。 |
+| [`@klavoz/scan`](packages/scan) | `klavoz-scan`：在无头 Chrome 中打开你的应用，不点击任何有风险的东西，生成第一份 `klavoz.map.json`。还能把缺少的 `data-tour` 标签写入你的代码（`--src`），并让模型为每个位置撰写说明（`--describe`）。 |
 | [Python](adapters/python)、[.NET](adapters/dotnet) | 面向 Python（ASGI、FastAPI）或 ASP.NET Core 后端的服务器，路由和提示词相同。 |
 | [Chrome 扩展](apps/extension) | 面向应用所有者：无需写代码即可在自己的应用上试用 Klavoz，录制标签和目标，观察导览。 |
 | [智能体技能](skills/klavoz) | 面向编程智能体：编写 Klavoz 能够引导的界面。 |

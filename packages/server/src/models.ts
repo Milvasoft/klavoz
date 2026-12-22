@@ -115,6 +115,19 @@ export function resolveModel(id: string, models: ModelOption[], providers: Map<s
   return provider && model ? { option, provider, model } : null
 }
 
+/** One model for a tool of your own, from the same settings as the server: the named one, else the providers' first default. */
+export function openModel(id: string | undefined, options: ProviderOptions): ResolvedModel {
+  const warnings: string[] = []
+  const warn = (msg: string) => { warnings.push(msg) }
+  const providers = buildProviders(options, warn)
+  if (!providers.size) throw new Error(`no model provider: set ANTHROPIC_API_KEY or another provider's key in the environment${warnings.length ? ` (${warnings.join(' ')})` : ''}`)
+  if (id && !providers.has(split(id)[0])) throw new Error(`the model ${id} needs the provider "${split(id)[0]}"; configured: ${[...providers.keys()].join(', ')}`)
+  const models = buildModels(id ? [{ id, label: id, provider: split(id)[0] }] : undefined, providers, warn)
+  const found = models[0] && (!id || models[0].id === id) ? resolveModel(models[0].id, models, providers) : null
+  if (!found) throw new Error(`name a model as provider/model, such as ${[...providers.keys()][0]}/<model>`)
+  return found
+}
+
 /** USD from the model's price per million tokens; null without a price or tokens. */
 export function costOf(option: ModelOption, inputTokens: number | null, outputTokens: number | null): number | null {
   if (!option.price || (inputTokens === null && outputTokens === null)) return null

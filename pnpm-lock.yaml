@@ -173,6 +173,9 @@ importers:
       '@klavoz/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@klavoz/server':
+        specifier: workspace:*
+        version: link:../server
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

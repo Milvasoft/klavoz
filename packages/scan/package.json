@@ -1,7 +1,7 @@
 {
   "name": "@klavoz/scan",
-  "version": "0.1.0",
-  "description": "Crawls a running web app with a local Chrome or Edge and writes a first draft of its klavoz.map.json: pages, navigation, tabs, menus and actions, with suggested data-tour names for untagged controls.",
+  "version": "0.2.0",
+  "description": "Crawls a running web app with a local Chrome or Edge and writes a first draft of its klavoz.map.json: pages, navigation, tabs, menus and actions, with data-tour names for untagged controls. Can add those tags to the source code and let a model write the descriptions.",
   "license": "Apache-2.0",
   "author": "Milvasoft",
   "homepage": "https://github.com/Milvasoft/klavoz#readme",
@@ -21,6 +21,6 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."
   },
-  "dependencies": { "@klavoz/protocol": "workspace:*" },
+  "dependencies": { "@klavoz/protocol": "workspace:*", "@klavoz/server": "workspace:*" },
   "devDependencies": { "@types/node": "^22.0.0" }
 }

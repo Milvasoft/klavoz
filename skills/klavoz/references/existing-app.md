@@ -29,6 +29,12 @@ routes and `open` chains filled in and a suggested name, marked `"suggested": tr
 write every `does` that says TODO, drop `suggested`, and add what the scan cannot see (pages behind roles, dialogs opened
 by plain buttons, `needs`). Then run the check.
 
+Add `--src src` and it writes the suggested tags into the code itself. It prints the diff and, without a terminal to ask
+in, writes only with `--apply`: look at the diff first, on a clean working tree. It then lists what it could not place
+and the tags that did not reach the page, usually because a shared component does not hand `data-tour` on; do those by
+hand. Leave `--describe` (a model writes each `does`) to the user, since it needs their key and sends code to that model:
+you have the code in front of you, so write them yourself.
+
 ## 2. Tag and map, from the outside in
 
 Start from the router and the layout, not from a search for buttons.

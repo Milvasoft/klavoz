@@ -50,7 +50,8 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
   Plus a "what's new" card whose items each start a tour.
 - **Finds what is not on the screen:** a small map next to your code tells it what is on other pages, in tabs and menus (web).
 - **Made for AI-written code:** an [agent skill](skills/klavoz) tags new UI and keeps the map current while your coding
-  agent works, and [`klavoz-scan`](packages/scan) writes the first map of an existing app.
+  agent works, and [`klavoz-scan`](packages/scan) writes the first map of an
+  existing app and adds the tags to its code.
 - **Fits any chat:** a ready chat component with model settings (web), a `show_me` tool for your own LLM, or a single
   "Show me" button next to your chat.
 - **Any model:** Anthropic, OpenAI, Gemini, Azure OpenAI, Amazon Bedrock, Mistral, Groq, DeepSeek, xAI, OpenRouter and
@@ -75,7 +76,7 @@ One uncut take each, with a live model (Claude Haiku 5.5). The first two are on 
 | [`@klavoz/react-native`](packages/react-native) | Beta, Android: the tour engine, spotlight, bubble and question button for React Native apps. |
 | [`@klavoz/server`](packages/server) | Tour and chat endpoints, model providers, stats, CLI and Docker. |
 | [`@klavoz/protocol`](packages/protocol) | The shared contract: types, the step prompt and parser, the `show_me` tool definitions. |
-| [`@klavoz/scan`](packages/scan) | `klavoz-scan`: opens your app in headless Chrome and writes a first `klavoz.map.json`, without clicking anything risky. |
+| [`@klavoz/scan`](packages/scan) | `klavoz-scan`: opens your app in headless Chrome and writes a first `klavoz.map.json`, without clicking anything risky. Adds the missing `data-tour` tags to your code (`--src`) and lets a model describe each place (`--describe`). |
 | [Python](adapters/python), [.NET](adapters/dotnet) | The server for a Python (ASGI, FastAPI) or ASP.NET Core backend, same routes and prompts. |
 | [Chrome extension](apps/extension) | For the app's owner: try Klavoz on your app without code, record tags and goals, watch tours. |
 | [Agent skill](skills/klavoz) | For coding agents: write UI that Klavoz can guide through. |

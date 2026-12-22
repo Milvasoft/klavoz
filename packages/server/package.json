@@ -1,6 +1,6 @@
 {
   "name": "@klavoz/server",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Klavoz server: tour step and chat endpoints over Anthropic, OpenAI, OpenAI-compatible (Ollama) or a mock model. A standard fetch handler with a CLI and Docker image.",
   "license": "Apache-2.0",
   "author": "Milvasoft",

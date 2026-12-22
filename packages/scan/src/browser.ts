@@ -217,9 +217,17 @@ export async function launchBrowser(options: { path: string; headed?: boolean; t
   const proc: ChildProcess = spawn(options.path, args, { stdio: 'ignore' })
   const exited = new Promise<void>(resolve => proc.once('exit', () => resolve()))
   const cleanup = async () => {
-    if (proc.exitCode === null && !proc.killed) proc.kill()
-    await Promise.race([exited, new Promise(r => setTimeout(r, 5000))])
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    const wait = (ms: number) => Promise.race([exited, new Promise(r => setTimeout(r, ms))])
+    // Asked to close, it closes its own processes; killed at once, they live on for a moment and hold the profile.
+    await wait(3000)
+    if (proc.exitCode === null && !proc.killed) { proc.kill(); await wait(5000) }
+    for (let n = 1; ; n++) {
+      try { rmSync(dir, { recursive: true, force: true }); return } catch (error) {
+        // The scan itself is done: a file held by the system must not turn it into a failure.
+        if (n === 40) { console.error(`klavoz-scan: could not remove the throw-away browser profile ${dir} (${(error as Error).message}); delete it by hand`); return }
+        await new Promise(r => setTimeout(r, 250))
+      }
+    }
   }
   try {
     // The browser writes the port it chose into the profile.
@@ -243,6 +251,7 @@ export async function launchBrowser(options: { path: string; headed?: boolean; t
     await tab.init()
     return { tab, close: async () => { await cdp.send('Browser.close', {}, 3000).catch(() => {}); cdp.close(); await cleanup() } }
   } catch (error) {
+    if (proc.exitCode === null) proc.kill()
     await cleanup()
     throw error
   }

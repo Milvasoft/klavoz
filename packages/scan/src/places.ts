@@ -18,6 +18,8 @@ export interface SeenControl extends Ref {
   inRow?: boolean
   submit?: boolean
   hint?: string
+  /** It was there when the page opened, before any click. */
+  atOnce?: boolean
 }
 
 /** One control seen on a page, after clicking `clicks` there in order (tabs, menus). */
@@ -29,7 +31,12 @@ export interface CrawledPage { route: string; heading: string; parent: string | 
 /** A map entry; `suggested` means the control has no data-tour yet and `tour` is only a proposed name. */
 export interface DraftPlace extends AppPlace { suggested?: true }
 
-export interface BuildResult { places: DraftPlace[]; notes: string[] }
+export interface BuildResult {
+  places: DraftPlace[]
+  notes: string[]
+  /** What the crawl saw of each place's control, by tour name: the tagger finds it in the code by this. */
+  controls: Record<string, SeenControl>
+}
 
 /**
  * Whether a control belongs in the map. The skill's rules: navigation, tabs, menus and actions do; a form's fields and its
@@ -134,5 +141,6 @@ export function buildPlaces(pages: CrawledPage[], seen: Observation[]): BuildRes
   }
   for (const route of unreachable) notes.push(`${route}: no way there from a page every user starts on (reached through a list row or a page that was not mapped); its places have no full "open" chain`)
   places.sort((a, b) => Number(b.global) - Number(a.global) || a.at - b.at)
-  return { places: places.map(p => p.place), notes }
+  const controls = Object.fromEntries([...reps].map(([id, o]) => [names.get(id)!, { ...o.control, atOnce: !o.clicks.length }]))
+  return { places: places.map(p => p.place), notes, controls }
 }

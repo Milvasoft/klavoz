@@ -52,7 +52,8 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 - **Ekranda olmayanı da bulur:** kodunun yanındaki küçük bir harita, başka sayfalarda, sekmelerde ve menülerde ne olduğunu
   anlatır (web).
 - **AI ile yazılan koda uygun:** bir [ajan skill'i](skills/klavoz), kodlama ajanın çalışırken yeni arayüzü etiketler ve haritayı
-  güncel tutar. [`klavoz-scan`](packages/scan) de var olan bir uygulamanın ilk haritasını yazar.
+  güncel tutar. [`klavoz-scan`](packages/scan) de var olan bir uygulamanın ilk haritasını yazar
+  ve etiketleri koduna ekler.
 - **Her sohbete uyar:** model ayarları olan hazır bir sohbet bileşeni (web), kendi LLM'in için `show_me` aracı ya da sohbetinin
   yanında tek bir "Göster" düğmesi.
 - **Her modelle çalışır:** Anthropic, OpenAI, Gemini, Azure OpenAI, Amazon Bedrock, Mistral, Groq, DeepSeek, xAI, OpenRouter ve
@@ -77,7 +78,7 @@ Her biri canlı modelle (Claude Haiku 5.5), kesintisiz tek çekim. İlk ikisi [d
 | [`@klavoz/react-native`](packages/react-native) | Beta, Android: React Native uygulamaları için tur motoru, vurgu, baloncuk ve soru düğmesi. |
 | [`@klavoz/server`](packages/server) | Tur ve sohbet uçları, model sağlayıcıları, istatistikler, CLI ve Docker. |
 | [`@klavoz/protocol`](packages/protocol) | Ortak sözleşme: tipler, adım istemi ve ayrıştırıcısı, `show_me` araç tanımları. |
-| [`@klavoz/scan`](packages/scan) | `klavoz-scan`: uygulamanı ekransız Chrome'da açar ve riskli hiçbir şeye tıklamadan ilk `klavoz.map.json`'u yazar. |
+| [`@klavoz/scan`](packages/scan) | `klavoz-scan`: uygulamanı ekransız Chrome'da açar ve riskli hiçbir şeye tıklamadan ilk `klavoz.map.json`'u yazar. Eksik `data-tour` etiketlerini koduna ekler (`--src`), her yerin açıklamasını bir modele yazdırır (`--describe`). |
 | [Python](adapters/python), [.NET](adapters/dotnet) | Python (ASGI, FastAPI) veya ASP.NET Core arka ucu için sunucu; aynı uçlar, aynı istemler. |
 | [Chrome eklentisi](apps/extension) | Uygulamanın sahibi için: Klavoz'u kod yazmadan dene, etiket ve hedef kaydet, turları izle. |
 | [Ajan skill'i](skills/klavoz) | Kodlama ajanları için: Klavoz'un yol gösterebileceği arayüzler yaz. |
