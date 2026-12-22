@@ -18,22 +18,6 @@ importers:
         specifier: ^3.2.0
         version: 3.2.7(@types/node@22.20.8)(happy-dom@18.0.1)(less@4.9.1)(sass@1.109.0)(terser@5.51.4)
 
-  apps/cloud:
-    dependencies:
-      '@klavoz/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
-      '@klavoz/server':
-        specifier: workspace:*
-        version: link:../../packages/server
-      klavoz:
-        specifier: workspace:*
-        version: link:../../packages/core
-    devDependencies:
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.8
-
   apps/demo:
     dependencies:
       '@klavoz/react':
@@ -227,7 +211,7 @@ importers:
         version: 5.63.0
       svelte-check:
         specifier: ^4.0.0
-        version: 4.8.1(picomatch@4.0.7)(svelte@5.63.0)(typescript@5.9.3)
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0)(typescript@5.9.3)
 
   packages/vue:
     dependencies:
@@ -2489,8 +2473,8 @@ packages:
     resolution: {integrity: sha512-MpUEN2OodtUzxvKQl72cUF7RQ5EiHsGvSsVG0ia9c5RbWGL2CI4C7EpPS8UTBIplnlzZiNuV56w+FuNxy3ty2Q==}
     engines: {node: '>=10'}
 
-  svelte-check@4.8.1:
-    resolution: {integrity: sha512-+EYF9/vsTxIbJypB+1mFz1BU7hCPWphsk+Nl9Ox/x98I6lHvwIdeK6D0mNCUXl2U42BKIpycqvgLWVaMS7zOOg==}
+  svelte-check@4.8.2:
+    resolution: {integrity: sha512-4r+Oc1KGMGNdlZxOADANFc53Mlqp0mMqo4JCpgAN512EQQ/5HeCZYJLKpFFOc+lBTkBWSJ/zTJ/PhdciMXM2ZQ==}
     engines: {node: '>= 18.0.0'}
     hasBin: true
     peerDependencies:
@@ -4961,7 +4945,7 @@ snapshots:
     dependencies:
       has-flag: 4.0.0
 
-  svelte-check@4.8.1(picomatch@4.0.7)(svelte@5.63.0)(typescript@5.9.3):
+  svelte-check@4.8.2(picomatch@4.0.7)(svelte@5.63.0)(typescript@5.9.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@sveltejs/load-config': 0.2.4
